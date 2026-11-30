@@ -166,12 +166,12 @@ describe("MultiFileUpload", () => {
     await user.click(uploadButton);
 
     await waitFor(() => {
-      expect(mockUploadFile).toHaveBeenCalledWith({
-        bucketId: 1,
-        folderId: 100,
-        path: "custom/folder/test.txt",
-        content: file,
-      });
+      expect(mockUploadFile).toHaveBeenCalledWith(
+        { id: 1 },
+        "custom/folder/test.txt",
+        file,
+        { folderId: 100 },
+      );
     });
   });
 
@@ -190,12 +190,12 @@ describe("MultiFileUpload", () => {
     await user.click(uploadButton);
 
     await waitFor(() => {
-      expect(mockUploadFile).toHaveBeenCalledWith({
-        bucketId: 1,
-        folderId: 100,
-        path: "custom/folder/test.txt",
-        content: file,
-      });
+      expect(mockUploadFile).toHaveBeenCalledWith(
+        { id: 1 },
+        "custom/folder/test.txt",
+        file,
+        { folderId: 100 },
+      );
     });
   });
 

@@ -36,12 +36,12 @@ export const MultiFileUpload: FC<MultiFileUploadProps> = ({
       // Upload all files and track results individually
       const results = await Promise.allSettled(
         files.map((file) =>
-          storageBucketService.current.uploadFile({
-            bucketId,
-            folderId,
-            path: basePath + file.name,
-            content: file,
-          }),
+          storageBucketService.current.uploadFile(
+            { id: bucketId },
+            basePath + file.name,
+            file,
+            { folderId },
+          ),
         ),
       );
 

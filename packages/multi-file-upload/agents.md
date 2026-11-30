@@ -35,7 +35,7 @@ File Selection (drag-and-drop or file picker)
     → Validates not already uploading
     → Processes path (ensures trailing "/")
     → Promise.allSettled() uploads all files concurrently
-      → BucketService.uploadFile({ bucketId, folderId, path, content })
+      → BucketService.uploadFile({ id: bucketId }, path, content, { folderId })
     → Per-file result handling:
       ├→ All success → clear files, show success message, onUploadSuccess callback
       ├→ Partial success → onUploadSuccess with successful files, retain failed files
@@ -61,7 +61,7 @@ File Selection (drag-and-drop or file picker)
 
 ## Services
 
-- **BucketService** (`@uipath/uipath-typescript/buckets`) - Instantiated as `useRef`, reuses SDK instance. Method: `uploadFile({ bucketId, folderId, path, content })` returns `{ statusCode }`.
+- **BucketService** (`@uipath/uipath-typescript/buckets`) - Instantiated as `useRef`, reuses SDK instance. Method: `uploadFile({ id: bucketId }, path, content, { folderId })` returns `{ statusCode }`.
 
 ## UI Composition
 
