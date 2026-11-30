@@ -23,9 +23,6 @@ npm install @uipath/ui-widgets-multi-file-upload
 npm install react@^19.2.0 react-dom@^19.2.0 @uipath/uipath-typescript@^1.8.6
 ```
 
-> **Warning: The published 1.0.0 pins an older SDK**
-> `@uipath/ui-widgets-multi-file-upload@1.0.0` — currently the only published version — declares an exact peer of `@uipath/uipath-typescript@1.1.1`, which the range above does not satisfy, so npm reports an unmet peer dependency. The `^1.8.6` above is what the widget is built against today and what the next release will carry.
-
 ## Usage
 
 > **Note: Theming**
