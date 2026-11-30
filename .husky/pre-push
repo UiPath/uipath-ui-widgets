@@ -1,0 +1,7 @@
+# Refuse direct pushes to develop; changes land there through a pull request.
+while read -r _local_ref _local_sha remote_ref _remote_sha; do
+  if [ "$remote_ref" = "refs/heads/develop" ]; then
+    echo "husky - direct pushes to develop are blocked. Push a branch and open a pull request."
+    exit 1
+  fi
+done
