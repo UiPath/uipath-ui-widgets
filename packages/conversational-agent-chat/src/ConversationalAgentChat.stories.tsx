@@ -277,6 +277,11 @@ function App() {
         "Override which features are disabled. Merged with defaults (fullScreen, preview, close are always disabled).",
       control: "object",
     },
+    allowedAttachments: {
+      description:
+        "File types users can attach and the max size in bytes. Defaults to DEFAULT_ALLOWED_ATTACHMENTS.",
+      control: "object",
+    },
   },
   args: {
     baseUrl: "cloud.uipath.com",
@@ -296,6 +301,7 @@ function App() {
     externalUserId: undefined,
     firstRunExperience: undefined,
     disabledFeatures: undefined,
+    allowedAttachments: undefined,
   },
 } satisfies Meta<typeof ConversationalAgentChatWithSdk>;
 

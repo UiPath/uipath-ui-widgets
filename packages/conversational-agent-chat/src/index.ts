@@ -1,6 +1,8 @@
 export { ConversationalAgentChat } from "./ConversationalAgentChat";
 export { ConversationalAgentPickerChat } from "./ConversationalAgentPickerChat";
 export { AutopilotChatMode } from "@uipath/apollo-react/material/components";
+export type { AutopilotChatAllowedAttachments } from "@uipath/apollo-react/material/components";
+export { DEFAULT_ALLOWED_ATTACHMENTS } from "./constants/attachments";
 export type {
   AgentSummary,
   ConversationalAgentChatProps,

@@ -1,9 +1,11 @@
+import type { AutopilotChatAllowedAttachments } from "@uipath/apollo-react/material/components";
+
 /**
- * Allowed attachment types and size constraints for the chat file upload.
+ * Default allowed attachment types and size constraints for the chat file upload.
  * Superset of all provider-supported formats from the Analyze Files tool.
  * @see https://docs.uipath.com/agents/automation-cloud/latest/user-guide/analyze-files
  */
-export const ALLOWED_ATTACHMENTS = {
+export const DEFAULT_ALLOWED_ATTACHMENTS: AutopilotChatAllowedAttachments = {
   multiple: true,
   types: {
     "application/pdf": [".pdf"],
