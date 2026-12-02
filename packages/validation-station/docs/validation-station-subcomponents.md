@@ -48,7 +48,7 @@ npm install @uipath/ui-widgets-validation-station
 | Prop                  | Required          | Notes                                                                                                                                                                                                                                                                                   |
 | --------------------- | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `artifacts`           | Yes\*             | Pre-fetched `DuDocumentArtifacts` from `useDuDocumentArtifacts`, or `IxpDocumentArtifacts` from `useProcessedDocumentArtifacts` (IXP-capable panels only). \*Omit only if you deliberately let this one panel self-fetch (then pass `sdk`+`data` or `sdk`+`processedDocument` instead). |
-| `documentId`          | No                | Falls back to `data.DocumentId`, else `processedDocument.metadata.traceId`. Pass it in pre-fetched mode where there's neither.                                                                                                                                                          |
+| `documentId`          | No                | Falls back to `data.DocumentId`, else `processedDocument.metadata.pipelineRunId`. Pass it in pre-fetched mode where there's neither.                                                                                                                                                    |
 | `instanceId`          | Yes (for linking) | Same value across panels → shared store. Omit for an isolated panel.                                                                                                                                                                                                                    |
 | `theme`               | No                | `DuTheme`: `'light' \| 'dark' \| 'light-hc' \| 'dark-hc' \| 'future-light' \| 'future-dark'`. Keep in sync with body class.                                                                                                                                                             |
 | `language`            | No                | `ValidationStationLanguage` enum from the package.                                                                                                                                                                                                                                      |
@@ -312,8 +312,8 @@ function FlowReview({
 
   const shared = {
     artifacts,
-    documentId: processedDocument.metadata.traceId,
-    instanceId: `review-${processedDocument.metadata.traceId}-${processedDocument.metadata.spanId}`,
+    documentId: processedDocument.metadata.pipelineRunId,
+    instanceId: `review-${processedDocument.metadata.pipelineRunId}-${processedDocument.metadata.spanId}`,
     persistent: false,
   };
 
