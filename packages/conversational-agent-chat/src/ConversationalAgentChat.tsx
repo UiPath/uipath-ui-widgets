@@ -78,7 +78,7 @@ import {
   type ClientSideToolRenderer,
 } from "./components/ClientSideToolRenderer";
 import { createConnectionReadinessRenderer } from "./components/ConnectionReadinessRenderer";
-import { ALLOWED_ATTACHMENTS } from "./constants/attachments";
+import { DEFAULT_ALLOWED_ATTACHMENTS } from "./constants/attachments";
 import "./ConversationalAgentChat.css";
 import {
   AttachFileOutput,
@@ -197,6 +197,7 @@ export const ConversationalAgentChat = ({
   overrideLabels,
   firstRunExperience,
   disabledFeatures,
+  allowedAttachments = DEFAULT_ALLOWED_ATTACHMENTS,
   citationPreview = true,
   usePdfJsViewer = true,
   jobStartOverrides,
@@ -253,6 +254,7 @@ export const ConversationalAgentChat = ({
   const compactModeRef = useRef(compactMode);
   const overrideLabelsRef = useRef(overrideLabels);
   const disabledFeaturesRef = useRef(disabledFeatures);
+  const allowedAttachmentsRef = useRef(allowedAttachments);
   const firstRunExperienceRef = useRef(firstRunExperience);
   const initialConversationConsumed = useRef(false);
   const resolvedAgent = useRef<AgentGetByIdResponse | null>(null);
@@ -284,6 +286,7 @@ export const ConversationalAgentChat = ({
     compactModeRef.current = compactMode;
     overrideLabelsRef.current = overrideLabels;
     disabledFeaturesRef.current = disabledFeatures;
+    allowedAttachmentsRef.current = allowedAttachments;
     firstRunExperienceRef.current = firstRunExperience;
     folderIdRef.current = folderId;
     jobStartOverridesRef.current = jobStartOverrides;
@@ -303,6 +306,7 @@ export const ConversationalAgentChat = ({
     compactMode,
     overrideLabels,
     disabledFeatures,
+    allowedAttachments,
     firstRunExperience,
     onEvaluationSetClicked,
     onUserMessageSent,
@@ -1888,7 +1892,9 @@ export const ConversationalAgentChat = ({
       endReasonRef.current = null;
 
       if (!disabledFeaturesRef.current?.attachments) {
-        chatServiceInstance.setAllowedAttachments(ALLOWED_ATTACHMENTS);
+        chatServiceInstance.setAllowedAttachments(
+          allowedAttachmentsRef.current,
+        );
       }
 
       // Clean up any existing readiness roots before replacing the conversation

@@ -9,6 +9,7 @@ import {
 } from "@testing-library/react";
 import { getI18n } from "../i18n";
 import { ConversationalAgentChat } from "../ConversationalAgentChat";
+import { DEFAULT_ALLOWED_ATTACHMENTS } from "../constants/attachments";
 import { UiPath } from "@uipath/uipath-typescript/core";
 import { toast } from "@uipath/apollo-wind";
 import { FontVariantToken } from "@uipath/apollo-core";
@@ -80,6 +81,16 @@ const createMockChatService = () => {
 };
 
 let mockChatService = createMockChatService();
+
+const createVideoAttachments = () => ({
+  ...DEFAULT_ALLOWED_ATTACHMENTS,
+  types: {
+    ...DEFAULT_ALLOWED_ATTACHMENTS.types,
+    "video/mp4": [".mp4"],
+    "video/quicktime": [".mov"],
+  },
+  maxSize: 100 * 1024 * 1024,
+});
 
 vi.mock("@uipath/apollo-react/material/components", () => ({
   ApChat: ({ chatServiceInstance, locale, theme, portalContainer }: any) => (
@@ -592,6 +603,87 @@ describe("ConversationalAgentChat", () => {
     );
   });
 
+  it("should pass the unchanged default attachment config when omitted", async () => {
+    render(<ConversationalAgentChat {...defaultProps} />);
+
+    expect(await screen.findByText("Chat Loaded")).toBeInTheDocument();
+    expect(mockChatService.setAllowedAttachments).toHaveBeenCalledTimes(1);
+    const [[config]] = mockChatService.setAllowedAttachments.mock.calls;
+    expect(config).toBe(DEFAULT_ALLOWED_ATTACHMENTS);
+    expect(config).toStrictEqual({
+      multiple: true,
+      types: {
+        "application/pdf": [".pdf"],
+        "text/csv": [".csv"],
+        "application/msword": [".doc"],
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
+          [".docx"],
+        "application/vnd.ms-excel": [".xls"],
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [
+          ".xlsx",
+        ],
+        "text/html": [".html"],
+        "text/plain": [".txt"],
+        "text/markdown": [".md"],
+        "image/gif": [".gif"],
+        "image/jpeg": [".jpe", ".jpeg", ".jpg"],
+        "image/png": [".png"],
+        "image/tiff": [".tiff"],
+        "image/webp": [".webp"],
+      },
+      maxSize: 30 * 1024 * 1024,
+    });
+  });
+
+  it("should pass the default attachment config when explicitly undefined", async () => {
+    render(
+      <ConversationalAgentChat
+        {...defaultProps}
+        allowedAttachments={undefined}
+      />,
+    );
+
+    expect(await screen.findByText("Chat Loaded")).toBeInTheDocument();
+    expect(mockChatService.setAllowedAttachments).toHaveBeenCalledTimes(1);
+    expect(mockChatService.setAllowedAttachments.mock.calls[0][0]).toBe(
+      DEFAULT_ALLOWED_ATTACHMENTS,
+    );
+  });
+
+  it("should forward the host's extended attachment config by reference", async () => {
+    const custom = createVideoAttachments();
+    render(
+      <ConversationalAgentChat {...defaultProps} allowedAttachments={custom} />,
+    );
+
+    expect(await screen.findByText("Chat Loaded")).toBeInTheDocument();
+    expect(mockChatService.setAllowedAttachments).toHaveBeenCalledTimes(1);
+    expect(mockChatService.setAllowedAttachments.mock.calls[0][0]).toBe(custom);
+  });
+
+  it("should use the host's attachment config without merging defaults", async () => {
+    const custom = {
+      multiple: false,
+      types: { "video/mp4": [".mp4"] },
+      maxSize: 1048576,
+      maxCount: 1,
+    };
+    render(
+      <ConversationalAgentChat {...defaultProps} allowedAttachments={custom} />,
+    );
+
+    expect(await screen.findByText("Chat Loaded")).toBeInTheDocument();
+    expect(mockChatService.setAllowedAttachments).toHaveBeenCalledTimes(1);
+    const [[config]] = mockChatService.setAllowedAttachments.mock.calls;
+    expect(config).toBe(custom);
+    expect(config).toStrictEqual({
+      multiple: false,
+      types: { "video/mp4": [".mp4"] },
+      maxSize: 1048576,
+      maxCount: 1,
+    });
+  });
+
   it("should not call setAllowedAttachments when attachments are disabled", async () => {
     render(
       <ConversationalAgentChat
@@ -608,6 +700,108 @@ describe("ConversationalAgentChat", () => {
     );
 
     expect(mockChatService.setAllowedAttachments).not.toHaveBeenCalled();
+  });
+
+  it("should skip the host's attachment config when attachments are disabled", async () => {
+    const custom = {
+      multiple: false,
+      types: { "video/mp4": [".mp4"] },
+      maxSize: 1048576,
+    };
+    render(
+      <ConversationalAgentChat
+        {...defaultProps}
+        disabledFeatures={{ attachments: true }}
+        allowedAttachments={custom}
+      />,
+    );
+
+    expect(await screen.findByText("Chat Loaded")).toBeInTheDocument();
+    expect(mockChatService.setAllowedAttachments).not.toHaveBeenCalled();
+  });
+
+  it("should keep the active chat's attachment config when only the prop changes", async () => {
+    const { AutopilotChatService } =
+      await import("@uipath/apollo-react/material/components");
+    const configA = {
+      multiple: false,
+      types: { "video/mp4": [".mp4"] },
+      maxSize: 1048576,
+    };
+    const configB = { ...configA, maxSize: 2097152 };
+    const { rerender } = render(
+      <ConversationalAgentChat
+        {...defaultProps}
+        allowedAttachments={configA}
+      />,
+    );
+
+    expect(await screen.findByText("Chat Loaded")).toBeInTheDocument();
+    expect(AutopilotChatService.Instantiate).toHaveBeenCalledTimes(1);
+    expect(mockChatService.setAllowedAttachments).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      rerender(
+        <ConversationalAgentChat
+          {...defaultProps}
+          allowedAttachments={configB}
+        />,
+      );
+    });
+
+    expect(screen.getByText("Chat Loaded")).toBeInTheDocument();
+    expect(AutopilotChatService.Instantiate).toHaveBeenCalledTimes(1);
+    expect(mockChatService.setAllowedAttachments).toHaveBeenCalledTimes(1);
+    expect(mockChatService.setAllowedAttachments.mock.calls[0][0]).toBe(
+      configA,
+    );
+  });
+
+  it("should use the current attachment config on each agent switch", async () => {
+    const configA = {
+      multiple: false,
+      types: { "video/mp4": [".mp4"] },
+      maxSize: 1048576,
+    };
+    const configB = { ...configA, maxSize: 2097152 };
+    const { rerender } = render(
+      <ConversationalAgentChat
+        {...defaultProps}
+        allowedAttachments={configA}
+      />,
+    );
+
+    expect(await screen.findByText("Chat Loaded")).toBeInTheDocument();
+    expect(mockChatService.setAllowedAttachments).toHaveBeenCalledTimes(1);
+    expect(mockChatService.setAllowedAttachments.mock.calls[0][0]).toBe(
+      configA,
+    );
+
+    rerender(
+      <ConversationalAgentChat
+        {...defaultProps}
+        agentId={2}
+        allowedAttachments={configB}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(mockChatService.setAllowedAttachments).toHaveBeenCalledTimes(2);
+      expect(screen.getByText("Chat Loaded")).toBeInTheDocument();
+    });
+    expect(mockChatService.setAllowedAttachments.mock.calls[1][0]).toBe(
+      configB,
+    );
+
+    rerender(<ConversationalAgentChat {...defaultProps} />);
+
+    await waitFor(() => {
+      expect(mockChatService.setAllowedAttachments).toHaveBeenCalledTimes(3);
+      expect(screen.getByText("Chat Loaded")).toBeInTheDocument();
+    });
+    expect(mockChatService.setAllowedAttachments.mock.calls[2][0]).toBe(
+      DEFAULT_ALLOWED_ATTACHMENTS,
+    );
   });
 
   it("should configure override labels", async () => {
@@ -5036,6 +5230,40 @@ describe("ConversationalAgentChat", () => {
     });
 
     describe("host changes and unmount", () => {
+      it("uses the latest attachment config when the pending agent resolves", async () => {
+        const agent = agentWith(mockCreate);
+        const pendingAgent = deferred<typeof agent>();
+        mockGetById.mockReturnValue(pendingAgent.promise);
+        const originalDefaults = structuredClone(DEFAULT_ALLOWED_ATTACHMENTS);
+        const custom = createVideoAttachments();
+        const { rerender } = render(
+          <ConversationalAgentChat {...defaultProps} />,
+        );
+
+        await waitFor(() => expect(mockGetById).toHaveBeenCalled());
+        expect(screen.getByText("Connecting to agent...")).toBeInTheDocument();
+        rerender(
+          <ConversationalAgentChat
+            {...defaultProps}
+            allowedAttachments={custom}
+          />,
+        );
+        expect(mockChatService.setAllowedAttachments).not.toHaveBeenCalled();
+
+        await act(async () => pendingAgent.resolve(agent));
+
+        expect(await screen.findByText("Chat Loaded")).toBeInTheDocument();
+        expect(mockChatService.setAllowedAttachments).toHaveBeenCalledTimes(1);
+        expect(mockChatService.setAllowedAttachments.mock.calls[0][0]).toBe(
+          custom,
+        );
+        expect(DEFAULT_ALLOWED_ATTACHMENTS).toStrictEqual(originalDefaults);
+        expect(DEFAULT_ALLOWED_ATTACHMENTS.types).not.toHaveProperty(
+          "video/mp4",
+        );
+        expect(DEFAULT_ALLOWED_ATTACHMENTS.maxSize).toBe(30 * 1024 * 1024);
+      });
+
       it("ignores a create from the previous agent that resolves after the host switched agents", async () => {
         const first = deferred<any>();
         const createA = vi.fn(() => first.promise);

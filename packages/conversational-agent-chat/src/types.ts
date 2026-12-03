@@ -1,4 +1,5 @@
 import {
+  type AutopilotChatAllowedAttachments,
   AutopilotChatMode,
   type AutopilotChatRenderer,
 } from "@uipath/apollo-react/material/components";
@@ -109,6 +110,13 @@ export interface ConversationalAgentChatProps {
   firstRunExperience?: FirstRunExperience;
   /** Override which features are disabled. Merged with defaults (fullScreen, preview, close are always disabled). */
   disabledFeatures?: DisabledFeatures;
+  /**
+   * File types users can attach (MIME type mapped to extensions with a leading
+   * dot) and the max size in bytes. Replaces the default as a whole, so spread
+   * `DEFAULT_ALLOWED_ATTACHMENTS` to extend it. Ignored when
+   * `disabledFeatures.attachments` is true. Defaults to `DEFAULT_ALLOWED_ATTACHMENTS`.
+   */
+  allowedAttachments?: AutopilotChatAllowedAttachments;
   /**
    * Whether clicking a context-grounding citation opens a preview dialog for its
    * source document. When false, citations fall through to Apollo's default
