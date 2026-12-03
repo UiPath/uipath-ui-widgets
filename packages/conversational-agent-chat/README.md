@@ -188,8 +188,6 @@ When the agent uses tools, the widget displays:
 
 The widget handles conversation creation and persistence, session initialization and maintenance, and multiple conversations via **New Chat**.
 
-A new conversation is created as soon as the chat opens, so its session is ready before the user types. If the agent has required inputs, it's created when the user sends the first message instead.
-
 ## Styling
 
 ```tsx
