@@ -80,6 +80,7 @@ A React wrapper for the UiPath Document Understanding Classification Station.
 - 🗂️ Split and classify review UI as a React component
 - ⚙️ Handles web component loading, bucket artifact fetching and the validated-classification write-back
 - 🧩 Declarative props API for the station's inputs and outputs
+- 🧱 Its classification form and document viewer as separate widgets, linked by a shared instance id, for a layout of your own
 
 ### [@uipath/ui-widgets-document-viewer](./packages/document-viewer)
 

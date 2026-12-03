@@ -1,18 +1,14 @@
-import type {
-  IClassificationStationStandaloneWcEventMap,
-  IClassificationStationStandaloneWcJsxProps,
-} from "@uipath/du-classification-station-wc";
-import { useWcRef } from "./bindWcEvents.js";
+import type { IClassificationStationStandaloneWcJsxProps } from "@uipath/du-classification-station-wc";
 import {
   CLASSIFICATION_STATION_TAG,
   convertToPersistentTag,
 } from "./loadClassificationStationWc.js";
 import { loadingFallback, renderWcElement, wcStyle } from "./renderWc.js";
-import { createSaveHandlers } from "./saveHandlers.js";
 import {
   ClassificationStationLanguage,
   type ClassificationStationProps,
 } from "./types.js";
+import { useClassificationWcRef } from "./useClassificationWcRef.js";
 import { useResolvedArtifacts } from "./useResolvedArtifacts.js";
 import { useWcReady } from "./useWcReady.js";
 
@@ -26,6 +22,9 @@ import { useWcReady } from "./useWcReady.js";
  * every event in the element's `IClassificationStationStandaloneWcEventMap`:
  * the save flows through {@link CsSaveCallbacks}, the rest through
  * {@link ClassificationStationEventProps}.
+ *
+ * For a layout of your own, render its two halves instead:
+ * `ClassificationForm` and `ClassificationDocumentViewer`.
  */
 export const ClassificationStation: React.FC<ClassificationStationProps> = ({
   sdk,
@@ -37,24 +36,14 @@ export const ClassificationStation: React.FC<ClassificationStationProps> = ({
   isReadonly = false,
   enableSaveAsDraft = true,
   persistent = false,
-  documentViewerOptions,
-  enableTokenFeatures,
-  allowNotClassifiedGroups,
-  supportNotClassifiedGroups,
-  customNotClassifiedLabel,
-  disableShortcutsPanel,
-  showCreateNewDocTypeOption,
+  options,
+  save,
+  discardChanges,
   pdfSettings,
   pageUris,
   className,
   style,
-  onSubmit,
-  onSaveAsDraft,
-  onReportException,
-  onDirtyChange,
-  onHasChangesChange,
-  onSplitClassifications,
-  onCreateNewDocType,
+  ...callbacks
 }) => {
   const { artifacts, error, documentId } = useResolvedArtifacts({
     sdk,
@@ -67,42 +56,18 @@ export const ClassificationStation: React.FC<ClassificationStationProps> = ({
     : CLASSIFICATION_STATION_TAG;
   // Gate on the tag actually rendered, not always the base one.
   const wcReady = useWcReady(tag);
-
-  const { handleSubmit, handleSaveAsDraft, handleException } =
-    createSaveHandlers(
-      { sdk, data },
-      { onSubmit, onSaveAsDraft, onReportException },
-    );
-
-  const ref = useWcRef<IClassificationStationStandaloneWcEventMap>(
-    {
-      dirty: onDirtyChange,
-      hasChanges: onHasChangesChange,
-      splitClassifications: onSplitClassifications,
-      createNewDocType: onCreateNewDocType,
-      saveClassificationRequest: handleSubmit,
-      saveClassificationAsDraftRequest: handleSaveAsDraft,
-      saveExceptionReportRequest: handleException,
-    },
-    persistent,
-  );
+  const ref = useClassificationWcRef({ sdk, data, ...callbacks }, persistent);
 
   if (error || !artifacts || !wcReady) return loadingFallback(error);
 
-  const props: IClassificationStationStandaloneWcJsxProps = {
+  const props: IClassificationStationStandaloneWcJsxProps<"du"> = {
     className,
     style: wcStyle(style),
     theme,
     language,
     isReadonly,
     enableSaveAsDraft,
-    documentViewerOptions,
-    enableTokenFeatures,
-    allowNotClassifiedGroups,
-    supportNotClassifiedGroups,
-    customNotClassifiedLabel,
-    disableShortcutsPanel,
-    showCreateNewDocTypeOption,
+    options,
     pdfSettings,
     pageUris,
     dom: artifacts.dom,
@@ -115,6 +80,10 @@ export const ClassificationStation: React.FC<ClassificationStationProps> = ({
     // arrives, so assigning it after every data input mounts the station once,
     // with its data in place.
     documentId,
+    // Commands after `documentId`, so one passed on the first render reaches a
+    // station that has its document.
+    save,
+    discardChanges,
   };
 
   return renderWcElement(tag, props, ref);

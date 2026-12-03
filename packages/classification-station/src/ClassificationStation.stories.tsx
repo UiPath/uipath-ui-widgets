@@ -1,6 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { UiPath } from "@uipath/uipath-typescript/core";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
+import { ClassificationDocumentViewer } from "./ClassificationDocumentViewer";
+import { ClassificationForm } from "./ClassificationForm";
 import { ClassificationStation } from "./ClassificationStation";
 import { configureClassificationStationWc } from "./loadClassificationStationWc";
 import {
@@ -8,6 +10,7 @@ import {
   type ClassificationStationProps,
   type CsContentValidationData,
 } from "./types";
+import { useCsDocumentArtifacts } from "./useCsDocumentArtifacts";
 
 // Served from `public/du-cs-wc` — staged by the `prestorybook` script and
 // exposed via `staticDirs` in `.storybook/main.ts`. `includeFonts` because
@@ -30,13 +33,63 @@ interface ClassificationStationStoryArgs extends Omit<
   orgName: string;
   tenantName: string;
   secret: string;
+  /** Render the station's two halves, linked, in a layout of the story's own. */
+  split: boolean;
 }
+
+/**
+ * The form and the viewer side by side, the form on the right. They share one
+ * fetch and one `instanceId`, and render from the same parent, so they mount
+ * together.
+ */
+const SplitStation = ({
+  sdk,
+  data,
+  ...props
+}: Omit<ClassificationStationProps, "sdk" | "data"> & {
+  sdk: UiPath;
+  data: CsContentValidationData;
+}) => {
+  const { artifacts, error } = useCsDocumentArtifacts(sdk, data);
+  // Unique per mounted pair and per document.
+  const instanceId = `story-${useId()}-${data.DocumentId}`;
+  if (error) return <div style={{ padding: 24 }}>{error}</div>;
+  if (!artifacts) return <div style={{ padding: 24 }}>Loading document…</div>;
+  return (
+    <div
+      style={{
+        display: "grid",
+        gridTemplateColumns: "2fr 1fr",
+        gap: 8,
+        height: "100%",
+      }}
+    >
+      <ClassificationDocumentViewer
+        artifacts={artifacts}
+        documentId={data.DocumentId}
+        instanceId={instanceId}
+        theme={props.theme}
+        language={props.language}
+        style={{ display: "block", height: "100%" }}
+      />
+      <ClassificationForm
+        {...props}
+        sdk={sdk}
+        data={data}
+        artifacts={artifacts}
+        instanceId={instanceId}
+        style={{ display: "block", height: "100%" }}
+      />
+    </div>
+  );
+};
 
 const ClassificationStationWithSdk = ({
   baseUrl,
   orgName,
   tenantName,
   secret,
+  split,
   ...props
 }: ClassificationStationStoryArgs) => {
   const [state, setState] = useState<{
@@ -96,6 +149,9 @@ const ClassificationStationWithSdk = ({
   }
   if (!sdk) return <div style={{ padding: 24 }}>Initializing SDK...</div>;
 
+  if (split && props.data) {
+    return <SplitStation {...props} sdk={sdk} data={props.data} />;
+  }
   return <ClassificationStation sdk={sdk} {...props} />;
 };
 
@@ -204,8 +260,16 @@ configureClassificationStationWc({ deploymentUrl: '/du-cs-wc', includeFonts: tru
     },
     isReadonly: { control: "boolean" },
     enableSaveAsDraft: { control: "boolean" },
-    supportNotClassifiedGroups: { control: "boolean" },
-    documentViewerOptions: { control: "object" },
+    options: {
+      description:
+        "IClassificationStationOptions: display and behaviour settings, e.g. { hideReportAsExceptionButton: true, documentViewerOptions: { floatingButtonsOptions: { hideZoom: true } } }.",
+      control: "object",
+    },
+    split: {
+      description:
+        "Render ClassificationForm and ClassificationDocumentViewer, linked by instanceId, instead of the full station.",
+      control: "boolean",
+    },
   },
   args: {
     baseUrl: "alpha.uipath.com",
@@ -217,6 +281,7 @@ configureClassificationStationWc({ deploymentUrl: '/du-cs-wc', includeFonts: tru
     language: ClassificationStationLanguage.English,
     isReadonly: false,
     enableSaveAsDraft: true,
+    split: false,
   },
 };
 
@@ -229,6 +294,18 @@ export const Default: Story = {
       description: {
         story:
           "Fill in the SDK configuration and a classification task's data in the controls panel to load a file.",
+      },
+    },
+  },
+};
+
+export const SplitLayout: Story = {
+  args: { split: true },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "The station's two halves, `ClassificationDocumentViewer` and `ClassificationForm`, linked by one `instanceId` and fed one fetch. The form owns the save flows.",
       },
     },
   },

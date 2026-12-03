@@ -4,25 +4,36 @@ import { fetchBucketArtifacts, folderScope } from "./bucketArtifactsUtil.js";
 import {
   type CsArtifactsSource,
   type CsDocumentArtifacts,
+  type CsViewerArtifacts,
+  type CsViewerArtifactsSource,
   TelemetryEvent,
   TelemetryStatus,
 } from "./types.js";
 import { trackTelemetry } from "./utils/telemetryUtils.js";
 
-export interface ResolvedArtifacts {
-  artifacts: CsDocumentArtifacts | null;
+export interface ResolvedArtifacts<
+  A extends CsViewerArtifacts = CsDocumentArtifacts,
+> {
+  artifacts: A | null;
   error: string | null;
   documentId: string | undefined;
 }
 
 /**
- * Resolves the artifacts `ClassificationStation` needs, transparently handling
- * both the pre-fetched and self-fetching modes described on
- * {@link CsArtifactsSource}.
+ * Resolves the artifacts a widget needs, transparently handling both the
+ * pre-fetched and self-fetching modes described on {@link CsArtifactsSource}.
+ * A self-fetch always reads the whole file, so the viewer's source resolves to
+ * full artifacts too; its type only promises what the viewer takes.
  */
 export function useResolvedArtifacts(
   source: CsArtifactsSource,
-): ResolvedArtifacts {
+): ResolvedArtifacts<CsDocumentArtifacts>;
+export function useResolvedArtifacts(
+  source: CsViewerArtifactsSource,
+): ResolvedArtifacts<CsViewerArtifacts>;
+export function useResolvedArtifacts(
+  source: CsViewerArtifactsSource,
+): ResolvedArtifacts<CsViewerArtifacts> {
   const { sdk, data, artifacts: provided, documentId } = source;
   const resolvedDocumentId = documentId ?? data?.DocumentId;
   // The outcome is tagged with the document it belongs to, so another
@@ -30,7 +41,7 @@ export function useResolvedArtifacts(
   // fetch is in flight.
   const [outcome, setOutcome] = useState<{
     key: string | undefined;
-    artifacts: CsDocumentArtifacts | null;
+    artifacts: CsViewerArtifacts | null;
     error: string | null;
   } | null>(null);
   const hasFolder = !!data && !!folderScope(data);

@@ -3,10 +3,14 @@ import type {
   DocumentViewerOptions,
   IClassificationDocumentBoundsDTO,
   IClassificationResultDTO,
+  IClassificationStationOptions,
   IClassifierResultDTO,
+  ICsDiscardChangesCommand,
   ICsSaveClassificationAsDraftRequest,
   ICsSaveClassificationRequest,
+  ICsSaveCommand,
   ICsSaveExceptionReportRequest,
+  ICsSaveResult,
   ICustomizationInfoDTO,
   IFeatureCustomization,
   InteractionType,
@@ -21,20 +25,34 @@ import type { DuFramework } from "@uipath/uipath-typescript/document-understandi
 import type { CSSProperties } from "react";
 import type { SaveClassificationResult } from "./saveClassificationUtil.js";
 
+/**
+ * The Classification Station save request, in the Document Understanding
+ * representation — the only one this package reads and writes.
+ */
+export type CsSaveClassificationRequest = ICsSaveClassificationRequest<"du">;
+
+/** The draft counterpart of {@link CsSaveClassificationRequest}. */
+export type CsSaveClassificationAsDraftRequest =
+  ICsSaveClassificationAsDraftRequest<"du">;
+
 export type {
   // The bucket descriptor of a classification task, for self-fetching mode.
   CsContentValidationData,
-  // `documentViewerOptions` and its members.
+  // `options.documentViewerOptions` and its members.
   DocumentViewerFloatingButtonsOptions,
   DocumentViewerOptions,
   // The classification contracts the element loads and the save flows carry.
   IClassificationDocumentBoundsDTO,
   IClassificationResultDTO,
+  // The `options` prop.
+  IClassificationStationOptions,
   IClassifierResultDTO,
-  // Payloads of the save callbacks, for handlers declared outside JSX.
-  ICsSaveClassificationAsDraftRequest,
-  ICsSaveClassificationRequest,
+  // The `save` / `discardChanges` commands and the `onSaveResult` answer.
+  ICsDiscardChangesCommand,
+  ICsSaveCommand,
+  // Payload of the exception callback, for handlers declared outside JSX.
   ICsSaveExceptionReportRequest,
+  ICsSaveResult,
   // Typing for `customizationInfo`.
   ICustomizationInfoDTO,
   IFeatureCustomization,
@@ -86,26 +104,11 @@ export enum ClassificationStationLanguage {
 export type CsTheme = WcTheme;
 
 /**
- * Everything the Classification Station needs to render one file: the
- * document types to classify into, the classification to review, the
- * digitised document model, and the document itself.
- *
- * Storage-agnostic — `fetchCsDocumentArtifacts` produces one of these from an
- * Orchestrator storage bucket, but a host holding the same pieces anywhere
- * else can build one by hand and pass it as the `artifacts` prop.
+ * The part of a file's artifacts the document viewer shows: the digitised
+ * document model, its text and the document itself. Every
+ * {@link CsDocumentArtifacts} is one.
  */
-export interface CsDocumentArtifacts {
-  /**
-   * The document types the reviewer may classify into — the taxonomy's
-   * `DocumentTypes`, not the taxonomy itself.
-   */
-  docTypes: DuFramework.DocumentTypeEntity[];
-  /**
-   * The classification to load: the validated (draft) one once the reviewer
-   * has saved one, else the classifier's. `null` is meaningful — it loads an
-   * unclassified file.
-   */
-  classificationResults: IClassifierResultDTO | null;
+export interface CsViewerArtifacts {
   dom: DuFramework.DocumentEntity;
   text: string | undefined;
   /** The original document as a base64 data URL — drives the viewer. */
@@ -118,19 +121,40 @@ export interface CsDocumentArtifacts {
 }
 
 /**
- * Where `ClassificationStation` gets its document. Two mutually-exclusive
- * modes:
+ * Everything the Classification Station needs to render one file: the
+ * document types to classify into, the classification to review, the
+ * digitised document model, and the document itself.
+ *
+ * Storage-agnostic — `fetchCsDocumentArtifacts` produces one of these from an
+ * Orchestrator storage bucket, but a host holding the same pieces anywhere
+ * else can build one by hand and pass it as the `artifacts` prop.
+ */
+export interface CsDocumentArtifacts extends CsViewerArtifacts {
+  /**
+   * The document types the reviewer may classify into — the taxonomy's
+   * `DocumentTypes`, not the taxonomy itself.
+   */
+  docTypes: DuFramework.DocumentTypeEntity[];
+  /**
+   * The classification to load: the validated (draft) one once the reviewer
+   * has saved one, else the classifier's. `null` is meaningful — it loads an
+   * unclassified file.
+   */
+  classificationResults: IClassifierResultDTO | null;
+}
+
+/**
+ * Where a widget gets its document. Two mutually-exclusive modes:
  *
  * 1. **Pre-fetched** — pass `artifacts` (and usually `documentId`). No HTTP
  *    call is made.
  * 2. **Self-fetching** — pass `sdk` + `data`. The widget reads the artifacts
- *    from the bucket paths on `data`, scoped to the folder `data` names, and
- *    writes submits and drafts back to `ValidatedClassificationResultsPath`.
+ *    from the bucket paths on `data`, scoped to the folder `data` names.
  *
- * Pass `artifacts` together with `sdk` + `data` to skip the fetch but keep the
- * built-in write-back.
+ * On a widget that saves, pass `artifacts` together with `sdk` + `data` to
+ * skip the fetch but keep the built-in write-back.
  */
-export interface CsArtifactsSource {
+export interface CsArtifactsSourceOf<A extends CsViewerArtifacts> {
   /** SDK instance — required for self-fetching mode. */
   sdk?: UiPath;
   /**
@@ -140,35 +164,50 @@ export interface CsArtifactsSource {
    */
   data?: CsContentValidationData;
   /** Pre-fetched artifacts. When supplied, no fetch is performed. */
-  artifacts?: CsDocumentArtifacts;
+  artifacts?: A;
   /** Document id. Falls back to `data.DocumentId`. */
   documentId?: string;
 }
 
 /**
- * The save flows `ClassificationStation` reports. Each always fires, and
- * always carries the request the web component produced.
+ * The data source of `ClassificationStation` and `ClassificationForm`, which
+ * save to `ValidatedClassificationResultsPath` when given `sdk` + `data`.
+ */
+export type CsArtifactsSource = CsArtifactsSourceOf<CsDocumentArtifacts>;
+
+/**
+ * The data source of `ClassificationDocumentViewer`, which needs only the
+ * document. A full {@link CsDocumentArtifacts} works too.
+ */
+export type CsViewerArtifactsSource = CsArtifactsSourceOf<CsViewerArtifacts>;
+
+/**
+ * The save flows `ClassificationStation` and `ClassificationForm` report.
+ * Each always fires, and always carries the request the web component
+ * produced.
  */
 export interface CsSaveCallbacks {
   /**
-   * The user pressed **Save**. `result` is present only when the widget
-   * persisted the classification itself, i.e. when it has `sdk` + `data`
-   * naming a folder. Otherwise the write-back is yours — the exported
-   * `submitClassification` does what the widget would have done.
+   * The user pressed **Save**, or a `save` command submitted. `result` is
+   * present only when the widget persisted the classification itself, i.e.
+   * when it has `sdk` + `data` naming a folder. Otherwise the write-back is
+   * yours — the exported `submitClassification` does what the widget would
+   * have done.
    *
    * Completing the Action Center task is always the host's.
    */
   onSubmit?: (
-    request: ICsSaveClassificationRequest,
+    request: CsSaveClassificationRequest,
     result?: SaveClassificationResult,
   ) => void;
   /**
-   * The user pressed **Save as draft**. Same contract as
+   * The user pressed **Save as draft**, or a `save` command with
+   * `{ validate: false }` ran. Same contract as
    * {@link CsSaveCallbacks.onSubmit}; the host-side equivalent is
    * `saveClassificationAsDraft`.
    */
   onSaveAsDraft?: (
-    request: ICsSaveClassificationAsDraftRequest,
+    request: CsSaveClassificationAsDraftRequest,
     result?: SaveClassificationResult,
   ) => void;
   /**
@@ -180,10 +219,16 @@ export interface CsSaveCallbacks {
 }
 
 /**
- * The state events of the element, beyond the save flows. Mirrors the rest of
- * the web component's `IClassificationStationStandaloneWcEventMap`.
+ * The state events of the station and the classification form, beyond the
+ * save flows. Mirrors the rest of the web component's
+ * `IClassificationStationStandaloneWcEventMap`.
  */
 export interface ClassificationStationEventProps {
+  /**
+   * The classification has loaded — in the full station, once its document
+   * viewer is ready too. Fires once per document.
+   */
+  onLoaded?: () => void;
   /**
    * Unsaved changes appeared (`true`) or were cleared. A flag set by any
    * mutation — gate an "unsaved work" prompt on it.
@@ -199,49 +244,119 @@ export interface ClassificationStationEventProps {
   onSplitClassifications?: (split: SplitClassifications) => void;
   /**
    * The user asked to create a new document type. Only reachable with
-   * `showCreateNewDocTypeOption`; the creation flow is the host's.
+   * `options.showCreateNewDocTypeOption`; the creation flow is the host's.
    */
   onCreateNewDocType?: () => void;
+  /**
+   * Answers every `save` command: `success`, plus an `error` when the element
+   * refused the save (an invalid form, say) or the host's save failed. The
+   * save callbacks fire as well when the save goes ahead.
+   */
+  onSaveResult?: (result: ICsSaveResult) => void;
 }
 
-/** Props for `ClassificationStation`. See {@link CsArtifactsSource} for the data modes. */
-export interface ClassificationStationProps
-  extends CsArtifactsSource, CsSaveCallbacks, ClassificationStationEventProps {
+/** Presentation props every Classification Station widget takes. */
+export interface CsCommonProps {
   /** @default "light" */
   theme?: CsTheme;
   /** @default ClassificationStationLanguage.English */
   language?: ClassificationStationLanguage;
-  /** Render without editing affordances. @default false */
-  isReadonly?: boolean;
-  /** Offer a **Save as draft** action. @default true */
-  enableSaveAsDraft?: boolean;
+  /**
+   * Display and behaviour options. Keys the element documents as "full
+   * station only" do nothing on the form and viewer widgets. Assign a new
+   * object to change them.
+   */
+  options?: IClassificationStationOptions;
   /**
    * Render the persistent element variant, which survives portal/DOM
    * detachment (e.g. tab switches) and is torn down via `forceDestroy()` when
    * the React component unmounts. @default false
    */
   persistent?: boolean;
-  /** Document-viewer chrome and settings. */
-  documentViewerOptions?: DocumentViewerOptions;
-  /** Enables token-level selection in the viewer. @default true */
-  enableTokenFeatures?: boolean;
-  /** Allows pages to remain unassigned to any document type. @default true */
-  allowNotClassifiedGroups?: boolean;
-  /** Renders a dedicated "not classified" group for unassigned pages. @default false */
-  supportNotClassifiedGroups?: boolean;
-  /** Overrides the label of the "not classified" group. Pass it already localized. */
-  customNotClassifiedLabel?: string;
-  /** Hides the keyboard-shortcuts panel. @default false */
-  disableShortcutsPanel?: boolean;
+  className?: string;
+  style?: CSSProperties;
+}
+
+/**
+ * What `ClassificationStation` and `ClassificationForm` share: the
+ * classification editing, its commands and its events.
+ */
+export interface CsClassificationProps
+  extends
+    CsArtifactsSource,
+    CsCommonProps,
+    CsSaveCallbacks,
+    ClassificationStationEventProps {
+  /** Render without editing affordances. @default false */
+  isReadonly?: boolean;
+  /** Offer a **Save as draft** action. @default true */
+  enableSaveAsDraft?: boolean;
   /**
-   * Offers "create a new document type" in the type picker; the element only
-   * emits `onCreateNewDocType`. @default false
+   * Saves as **Submit** does, or as a draft with `{ validate: false }`. Pass a
+   * new object for every save; `onSaveResult` answers it, and the save
+   * callbacks fire as for the buttons.
    */
-  showCreateNewDocTypeOption?: boolean;
+  save?: ICsSaveCommand;
+  /**
+   * `{ value: true }` discards every unsaved change, behind the same
+   * confirmation dialog as **Discard**. Pass a new object each time.
+   */
+  discardChanges?: ICsDiscardChangesCommand;
+}
+
+/** Viewer-only inputs: how the document is rendered. */
+export interface CsViewerRenderingProps {
   /** PDF viewer settings (the `IPDFSettings` / `DocumentSettings` shape). */
   pdfSettings?: unknown;
   /** Pre-rendered page images, one per page, used instead of rendering the PDF. */
   pageUris?: string[];
-  className?: string;
-  style?: CSSProperties;
 }
+
+/** Props for `ClassificationStation`. See {@link CsArtifactsSource} for the data modes. */
+export interface ClassificationStationProps
+  extends CsClassificationProps, CsViewerRenderingProps {}
+
+/**
+ * Linking props for the two halves of the station. Give a
+ * `ClassificationForm` and a `ClassificationDocumentViewer` the same
+ * `instanceId` and they work as one station.
+ */
+export interface CsLinkProps {
+  /**
+   * Links this widget to the other half carrying the same value. Read once,
+   * when the element is created; changing it later has no effect. Use a fresh
+   * value to remount a linked pair on the same document.
+   */
+  instanceId?: string;
+}
+
+/**
+ * Props for `ClassificationForm` — the classified groups, their pages and the
+ * save actions, without the document viewer.
+ */
+export interface ClassificationFormProps
+  extends CsClassificationProps, CsLinkProps {}
+
+/** The events of `ClassificationDocumentViewer`. */
+export interface ClassificationDocumentViewerEventProps {
+  /** The document has loaded. Fires once per document, before `onReady`. */
+  onLoaded?: () => void;
+  /** The viewer is ready to display the document. */
+  onReady?: () => void;
+  /** The page in view changed, by scrolling or by the linked form (1-based). */
+  onCurrentPageChange?: (page: number) => void;
+  /** The document's page count is known (once ready). */
+  onPageCountChange?: (pageCount: number) => void;
+}
+
+/**
+ * Props for `ClassificationDocumentViewer` — the station's document viewer,
+ * without the classification panel. It never saves.
+ */
+export interface ClassificationDocumentViewerProps
+  extends
+    CsViewerArtifactsSource,
+    CsCommonProps,
+    CsLinkProps,
+    CsViewerRenderingProps,
+    ClassificationDocumentViewerEventProps {}

@@ -45,6 +45,8 @@ export const DocumentViewer: React.FC<DocumentViewerProps> = ({
   onGoToPageResult,
   onReferenceSelect,
   onSwitchPanelSides,
+  onLoadError,
+  onSaveDocumentFailed,
 }) => {
   const { artifacts, error } = useResolvedArtifacts({
     sdk,
@@ -66,6 +68,8 @@ export const DocumentViewer: React.FC<DocumentViewerProps> = ({
       goToPageResult: onGoToPageResult,
       referenceSelect: onReferenceSelect,
       switchPanelSides: onSwitchPanelSides,
+      loadError: onLoadError,
+      saveDocumentFailed: onSaveDocumentFailed,
     },
     persistent,
   );

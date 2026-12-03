@@ -22,7 +22,7 @@ interface TaskMutationsParams {
 }
 
 /**
- * The three save outcomes wired into `CompactFieldsForm`. The widget renders no
+ * The three save outcomes wired into `FieldsForm`. The widget renders no
  * feedback of its own, so each handler reports via `notify`; submit and
  * report-exception also clear the selection and refresh the list. Save-as-draft
  * persists edits without completing the task, so it leaves the selection open.

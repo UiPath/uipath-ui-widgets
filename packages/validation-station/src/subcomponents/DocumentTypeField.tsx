@@ -1,19 +1,19 @@
 import type {
-  ICompactDocTypeFieldStandaloneWcEventMap,
-  ICompactDocTypeFieldStandaloneWcJsxProps,
+  IDocumentTypeFieldStandaloneWcEventMap,
+  IDocumentTypeFieldStandaloneWcJsxProps,
 } from "@uipath/du-validation-station-wc";
 import { useWcRef } from "../bindWcEvents.js";
 import { DU_WC_TAGS } from "../loadValidationStationWc.js";
 import { renderWcElement, resolveArtifacts } from "./shared.js";
-import type { CompactDocTypeFieldProps } from "./types.js";
+import type { DocumentTypeFieldProps } from "./types.js";
 import { useWcElement } from "./useWcElement.js";
 
 /**
- * React wrapper for `<ui-du-compact-doc-type-field-standalone-wc-element>` — a
+ * React wrapper for `<ui-du-document-type-field-standalone-wc-element>` — a
  * lightweight document-type selector. Share its store with a fields-form /
  * viewer via a common `instanceId` so a document-type change propagates.
  */
-export const CompactDocTypeField: React.FC<CompactDocTypeFieldProps> = ({
+export const DocumentTypeField: React.FC<DocumentTypeFieldProps> = ({
   instanceId,
   theme,
   language,
@@ -28,7 +28,7 @@ export const CompactDocTypeField: React.FC<CompactDocTypeFieldProps> = ({
   ...dataSource
 }) => {
   const { artifacts, error, wcReady, tag, commonProps } = useWcElement({
-    baseTag: DU_WC_TAGS.compactDocTypeField,
+    baseTag: DU_WC_TAGS.documentTypeField,
     dataSource,
     common: {
       instanceId,
@@ -40,7 +40,7 @@ export const CompactDocTypeField: React.FC<CompactDocTypeFieldProps> = ({
       style,
     },
   });
-  const ref = useWcRef<ICompactDocTypeFieldStandaloneWcEventMap>(
+  const ref = useWcRef<IDocumentTypeFieldStandaloneWcEventMap>(
     {
       loaded: onLoaded,
       documentTypeChanged: onDocumentTypeChanged,
@@ -53,7 +53,7 @@ export const CompactDocTypeField: React.FC<CompactDocTypeFieldProps> = ({
   if (!gate.ready) return gate.fallback;
   const { taxonomy, extractionResult, customizationInfo } = gate.artifacts;
 
-  const props: ICompactDocTypeFieldStandaloneWcJsxProps = {
+  const props: IDocumentTypeFieldStandaloneWcJsxProps = {
     ...commonProps,
     options,
     taxonomy,

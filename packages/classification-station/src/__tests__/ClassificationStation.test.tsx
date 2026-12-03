@@ -1,13 +1,20 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { act, render, waitFor } from "@testing-library/react";
+import { render, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ClassificationStation } from "../ClassificationStation";
+import {
+  DATA_INPUTS,
+  defineStubs,
+  dispatch,
+  mockArtifacts,
+  request,
+} from "./stubElements";
 
 const TAG = "ui-du-classification-station-standalone-wc-element";
 
-const mockWcReady = vi.fn<(tag: string) => boolean>(() => true);
+const mockWcReady = vi.fn<(...tags: string[]) => boolean>(() => true);
 vi.mock("../useWcReady", () => ({
-  useWcReady: (tag: string) => mockWcReady(tag),
+  useWcReady: (...tags: string[]) => mockWcReady(...tags),
 }));
 
 const mockUseResolvedArtifacts = vi.fn();
@@ -28,69 +35,10 @@ vi.mock("../utils/telemetryUtils", () => ({
   trackTelemetry: (...args: any[]) => mockTrackTelemetry(...args),
 }));
 
-// The element's inputs. The stub records each assignment, as an upgraded
-// element would take it: as a property, in order.
-const INPUTS = [
-  "documentId",
-  "dom",
-  "text",
-  "original",
-  "docTypes",
-  "classificationResults",
-  "customizationInfo",
-  "theme",
-  "language",
-  "isReadonly",
-  "enableSaveAsDraft",
-  "pdfSettings",
-  "pageUris",
-  "enableTokenFeatures",
-  "allowNotClassifiedGroups",
-  "supportNotClassifiedGroups",
-  "disableShortcutsPanel",
-  "showCreateNewDocTypeOption",
-  "customNotClassifiedLabel",
-  "documentViewerOptions",
-];
-
-class StubElement extends HTMLElement {
-  assigned: string[] = [];
-  values: Record<string, unknown> = {};
-}
-for (const key of INPUTS) {
-  Object.defineProperty(StubElement.prototype, key, {
-    get(this: StubElement) {
-      return this.values[key];
-    },
-    set(this: StubElement, value: unknown) {
-      this.assigned.push(key);
-      this.values[key] = value;
-    },
-  });
-}
-for (const tag of [TAG, TAG.replace(/-element$/, "-persistent-element")]) {
-  if (!customElements.get(tag)) {
-    customElements.define(tag, class extends StubElement {});
-  }
-}
-
-const mockArtifacts = {
-  docTypes: [{ DocumentTypeId: "invoice" }],
-  classificationResults: null,
-  dom: { Pages: [] },
-  text: "text",
-  original: "data:application/pdf;base64,AAA",
-  customizationInfo: { FeatureCustomization: null },
-};
+defineStubs(TAG);
 
 const sdk = {} as any;
 const data = { DocumentId: "doc-123", FolderId: 42 } as any;
-
-const request = {
-  documentId: "doc-123",
-  classification: { Classifications: [] },
-  automaticClassificationResults: null,
-};
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -103,12 +51,6 @@ beforeEach(() => {
 });
 
 const element = (container: HTMLElement) => container.querySelector(TAG) as any;
-
-function dispatch(el: HTMLElement, type: string, detail?: unknown) {
-  act(() => {
-    el.dispatchEvent(new CustomEvent(type, { detail }));
-  });
-}
 
 describe("ClassificationStation", () => {
   it("hands the element its artifacts and defaults as properties", () => {
@@ -143,21 +85,59 @@ describe("ClassificationStation", () => {
       <ClassificationStation sdk={sdk} data={data} />,
     );
     const el = element(container);
-    expect(el.assigned).not.toContain("enableTokenFeatures");
-    expect(el.assigned).not.toContain("allowNotClassifiedGroups");
+    expect(el.assigned).not.toContain("options");
+    expect(el.assigned).not.toContain("pdfSettings");
+    expect(el.assigned).not.toContain("save");
   });
 
-  it("assigns documentId last, so the station mounts once with its data", () => {
+  it("assigns documentId after the data, so the station mounts once with it", () => {
     const { container } = render(
       <ClassificationStation sdk={sdk} data={data} />,
     );
     const { assigned } = element(container);
-    expect(assigned.at(-1)).toBe("documentId");
+    const at = assigned.indexOf("documentId");
+    for (const input of DATA_INPUTS) {
+      expect(assigned.indexOf(input)).toBeLessThan(at);
+    }
     expect(assigned.filter((k: string) => k === "documentId")).toHaveLength(1);
   });
 
+  it("assigns a command after documentId, so it reaches a loaded station", () => {
+    const save = { validate: false };
+    const { container } = render(
+      <ClassificationStation sdk={sdk} data={data} save={save} />,
+    );
+    const el = element(container);
+    expect(el.save).toBe(save);
+    expect(el.assigned.indexOf("save")).toBeGreaterThan(
+      el.assigned.indexOf("documentId"),
+    );
+  });
+
+  it("forwards each new command object", () => {
+    const { container, rerender } = render(
+      <ClassificationStation artifacts={mockArtifacts} save={{}} />,
+    );
+    const el = element(container);
+    const next = { value: true };
+    rerender(
+      <ClassificationStation
+        artifacts={mockArtifacts}
+        save={{}}
+        discardChanges={next}
+      />,
+    );
+    expect(el.discardChanges).toBe(next);
+    expect(el.assigned.filter((k: string) => k === "save")).toHaveLength(2);
+  });
+
   it("forwards the configuration inputs", () => {
-    const documentViewerOptions = { disableSelection: true };
+    const options = {
+      enableTokenFeatures: false,
+      hideReportAsExceptionButton: true,
+      documentViewerOptions: { disableSelection: true },
+    };
+    const pageUris = ["p1.png"];
     const { container } = render(
       <ClassificationStation
         artifacts={mockArtifacts}
@@ -165,20 +145,16 @@ describe("ClassificationStation", () => {
         theme="future-dark"
         isReadonly
         enableSaveAsDraft={false}
-        enableTokenFeatures={false}
-        supportNotClassifiedGroups
-        customNotClassifiedLabel="Other"
-        documentViewerOptions={documentViewerOptions}
+        options={options}
+        pageUris={pageUris}
       />,
     );
     const el = element(container);
     expect(el.theme).toBe("future-dark");
     expect(el.isReadonly).toBe(true);
     expect(el.enableSaveAsDraft).toBe(false);
-    expect(el.enableTokenFeatures).toBe(false);
-    expect(el.supportNotClassifiedGroups).toBe(true);
-    expect(el.customNotClassifiedLabel).toBe("Other");
-    expect(el.documentViewerOptions).toBe(documentViewerOptions);
+    expect(el.options).toBe(options);
+    expect(el.pageUris).toBe(pageUris);
     expect(el.documentId).toBe("doc-9");
   });
 
@@ -230,6 +206,7 @@ describe("ClassificationStation", () => {
       { split: [{ documentTypeId: "invoice", pageRange: "1-3" }] },
     ],
     ["createNewDocType", "onCreateNewDocType", undefined],
+    ["saveResult", "onSaveResult", { success: false, error: "Invalid" }],
   ])("reports %s through %s", (event, prop, detail) => {
     const handler = vi.fn();
     const { container } = render(
@@ -238,6 +215,15 @@ describe("ClassificationStation", () => {
     dispatch(element(container), event, detail);
     // A CustomEvent without a detail carries null.
     expect(handler).toHaveBeenCalledWith(detail ?? null);
+  });
+
+  it("reports loaded with no argument", () => {
+    const onLoaded = vi.fn();
+    const { container } = render(
+      <ClassificationStation artifacts={mockArtifacts} onLoaded={onLoaded} />,
+    );
+    dispatch(element(container), "loaded", true);
+    expect(onLoaded).toHaveBeenCalledWith();
   });
 
   describe("save flows", () => {

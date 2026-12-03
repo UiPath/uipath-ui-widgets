@@ -66,7 +66,7 @@ The default `deploymentUrl` is `du-dv-wc` under your app's base path, so the sam
 | Mode              | Pass           | Who fetches                                                                               |
 | ----------------- | -------------- | ----------------------------------------------------------------------------------------- |
 | **Self-fetching** | `sdk` + `data` | The widget: `DocumentObjectModelPath`, plus `EncodedDocumentPath` and `TextPath` when set |
-| **Pre-fetched**   | `artifacts`    | You — hand it `{ dom, original, text }`                                                   |
+| **Pre-fetched**   | `artifacts`    | You — hand it `{ dom, original, text }`, or a PDF on its own as `{ original }`            |
 
 `data` is any object with the bucket fields the viewer reads (`DocumentViewerContentData`): a Validation Station task's `ContentValidationData` and a Classification Station task's `CsContentValidationData` both qualify, as they are.
 
@@ -81,7 +81,7 @@ The default `deploymentUrl` is `du-dv-wc` under your app's base path, so the sam
 
 A missing required field renders an error instead of fetching. Every new `data` object triggers a new fetch, so pass a stable reference — React state or a memoized value, never an object literal built during render.
 
-`artifacts` takes the `dom`, `original` and `text` members of the Validation Station's `DuDocumentArtifacts` or the Classification Station's `CsDocumentArtifacts`, so artifacts you already fetched for a station can be passed as they are. `original` (a base64 data URL, not a Blob or an http URL) enables the page view, `text` the text view; with both, the user can switch.
+`artifacts` takes the `dom`, `original` and `text` members of the Validation Station's `DuDocumentArtifacts` or the Classification Station's `CsDocumentArtifacts`, so artifacts you already fetched for a station can be passed as they are. `original` enables the page view, `text` the text view; with both, the user can switch. `original` takes the file in whichever form you have it, and a PDF needs no `dom` — see [The original document](#the-original-document).
 
 | Export                                | Use                                                                                                                                                 |
 | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -94,15 +94,42 @@ Until the artifacts are fetched and the web component is loaded, the viewer rend
 
 If the web component itself fails to load, the viewer stays on `Loading...`: the error surfaces only on the promise `configureDocumentViewerWc` returns, so handle it there.
 
-## Supported formats
+Once the element has the original, a failed download or a file it cannot read shows the element's own error with a Retry button, and fires `onLoadError` — on every failed Retry too. So does pdf.js failing to load from `du-assets/` (a 404 or a Content Security Policy block).
 
-The page view renders `original`, and picks a renderer from its data URL's MIME type:
+## The original document
 
-| Format                    | MIME type                               | Page view                                                    |
-| ------------------------- | --------------------------------------- | ------------------------------------------------------------ |
-| PDF                       | `application/pdf`                       | All pages                                                    |
-| JPEG, PNG, WebP           | `image/jpeg`, `image/png`, `image/webp` | Single-page images                                           |
-| TIFF, BMP, GIF and others | —                                       | Not rendered: the page stays blank and `onReady` never fires |
+`original` takes the file in whichever form you have it:
+
+| Form                          | Notes                                                                                   |
+| ----------------------------- | --------------------------------------------------------------------------------------- |
+| Base64 data URL               | A PDF or an image. What `fetchDvDocumentArtifacts` returns                              |
+| http(s) URL                   | Downloaded by the viewer. The server must allow your app's origin (CORS)                |
+| `{ url, authToken }`          | An http(s) or `blob:` URL the viewer downloads with `Authorization: Bearer <authToken>` |
+| `blob:` URL                   | From `URL.createObjectURL`. You revoke it                                               |
+| `ArrayBuffer` or `Uint8Array` | A PDF's bytes. The element works on a copy, so your buffer stays usable                 |
+| `Blob` or `File`              | A PDF, or an image when its `type` starts with `image/` — e.g. a file the user picked   |
+
+A URL is downloaded once, in full, and read as the type its response names (an image for `image/*`, a PDF otherwise), so a presigned URL with no file extension works as it is.
+
+### A PDF without a DOM
+
+When `original` is a PDF, `dom` is optional:
+
+```tsx
+<DocumentViewer artifacts={{ original: fileInput.files[0] }} />
+```
+
+The viewer reads the pages from the PDF, but has no words: the text view and the search are hidden, `'Tokens'` selection selects nothing, and the reference props draw their boxes as areas. Pages are measured in PDF points, so references taken from a DOM on another scale, such as a scanned document's, need that DOM. Any other file still needs `dom`, and self-fetching always reads it from `DocumentObjectModelPath`.
+
+### Supported formats
+
+The page view picks a renderer from the original's type — a data URL's MIME type, a downloaded URL's response type, or a `Blob`'s `type`:
+
+| Format                    | MIME type                               | Page view                                                                                       |
+| ------------------------- | --------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| PDF                       | `application/pdf`                       | All pages                                                                                       |
+| JPEG, PNG, WebP           | `image/jpeg`, `image/png`, `image/webp` | Single-page images                                                                              |
+| TIFF, BMP, GIF and others | —                                       | Not rendered: an image the browser cannot decode shows a page error. It is not an `onLoadError` |
 
 There is no automatic fallback to the text view, which does not depend on the original's format. To show a document whose original is not supported, check the MIME type and leave `original` out:
 
@@ -177,10 +204,10 @@ function Review({
 }
 ```
 
-With the Validation Station package, its artifacts carry the extraction result (`artifacts.extractionResult.ResultsDocument.Fields`), and its `CompactFieldsForm` reports the clicked value through `onFieldValueSelected` — pass `e.FieldValue?.Reference` to `highlightReference`.
+With the Validation Station package, its artifacts carry the extraction result (`artifacts.extractionResult.ResultsDocument.Fields`), and its `FieldsForm` reports the clicked value through `onFieldValueSelected` — pass `e.FieldValue?.Reference` to `highlightReference`.
 
 > **Note: Linking through `instanceId`**
-> This viewer cannot share a store with the Validation Station subcomponents through `instanceId` yet. When you need that — selecting a field highlights it, a rule click focuses its value, with nothing wired by hand — keep the Validation Station's own (deprecated) `DocumentViewer` subcomponent.
+> This viewer cannot share a store with the Validation Station subcomponents through `instanceId` yet. When you need that — selecting a field highlights it, a rule click focuses its value, with nothing wired by hand — use the Validation Station's own `DocumentViewer` subcomponent. For the same with the Classification Station, use its `ClassificationDocumentViewer`, linked to a `ClassificationForm`.
 
 ## Props
 
@@ -188,7 +215,7 @@ With the Validation Station package, its artifacts carry the extraction result (
 | -------------------- | -------------------------------------------- | --------- | -------------------------------------------------------------------------------------------------------------- |
 | `sdk`                | `UiPath`                                     | —         | SDK instance. Required for self-fetching                                                                       |
 | `data`               | `DocumentViewerContentData`                  | —         | A task's bucket descriptor. Required for self-fetching                                                         |
-| `artifacts`          | `DvDocumentArtifacts`                        | —         | Pre-fetched `{ dom, original, text }`. When supplied, no fetch is performed                                    |
+| `artifacts`          | `DvViewerArtifacts`                          | —         | Pre-fetched `{ dom?, original?, text? }`. When supplied, no fetch is performed                                 |
 | `theme`              | `DvTheme`                                    | `'light'` | `'light'`, `'dark'`, `'light-hc'`, `'dark-hc'`, or the Apollo Modern `'future-light'` / `'future-dark'`        |
 | `language`           | `DocumentViewerLanguage`                     | `English` | UI language                                                                                                    |
 | `options`            | `DocumentViewerOptions`                      | —         | Which controls show and how selection behaves — see below                                                      |
@@ -199,19 +226,21 @@ With the Validation Station package, its artifacts carry the extraction result (
 | `persistent`         | `boolean`                                    | `false`   | Renders the persistent element variant, which survives portal/DOM detachment and is force-destroyed on unmount |
 | `className`, `style` |                                              | —         | Set on the element                                                                                             |
 
-`options` is the same `DocumentViewerOptions` object the Validation Station takes as `options.documentViewerOptions` and the Classification Station as `documentViewerOptions`: `floatingButtonsOptions` (`hideTextView`, `hideInteractionTypeButton`, `defaultInteractionType`, `hideSearch`, `hideKeyboardShortcutsButton`, `hideSwitchPanelSidesButton`, `hideExtractedTokensToggle`), `autoRotationThreshold` and `disableSelection`. Pass a new object to change it.
+`options` is the same `DocumentViewerOptions` object the Validation Station and the Classification Station take as `options.documentViewerOptions`: `floatingButtonsOptions` (`hideTextView`, `hideInteractionTypeButton`, `defaultInteractionType`, `hideSearch`, `hideKeyboardShortcutsButton`, `hideSwitchPanelSidesButton`, `hideExtractedTokensToggle`, `hideZoom`, `hideRotate`, `hidePageNavigation`, `showDownloadButton`), `autoRotationThreshold` and `disableSelection`. `hideZoom` and `hideRotate` also turn off the matching keyboard shortcuts. `showDownloadButton` adds a "Download document" menu entry that saves `original`; it stays hidden while `original` is unset. Pass a new object to change it.
 
 ## Outputs
 
-| Prop                  | Fires when                                                                                              |
-| --------------------- | ------------------------------------------------------------------------------------------------------- |
-| `onReady`             | The document is rendered                                                                                |
-| `onPageCountChange`   | The document is rendered; detail is the page count                                                      |
-| `onCurrentPageChange` | Another page comes into view (1-based), and once with the initial page                                  |
-| `onTextModeChange`    | The user switches to the text view (`true`) or back                                                     |
-| `onGoToPageResult`    | A `goToPage` command finished; `pageNumber` is the page reached, or `-1` when it failed                 |
-| `onReferenceSelect`   | The user selects words or clears the selection: `{ text, reference }`, with empty `Tokens` when cleared |
-| `onSwitchPanelSides`  | The user asks to move the viewer to the other side of your layout. The element does not move itself     |
+| Prop                   | Fires when                                                                                              |
+| ---------------------- | ------------------------------------------------------------------------------------------------------- |
+| `onReady`              | The document is rendered                                                                                |
+| `onPageCountChange`    | The document is rendered; detail is the page count                                                      |
+| `onCurrentPageChange`  | Another page comes into view (1-based), and once with the initial page                                  |
+| `onTextModeChange`     | The user switches to the text view (`true`) or back                                                     |
+| `onGoToPageResult`     | A `goToPage` command finished; `pageNumber` is the page reached, or `-1` when it failed                 |
+| `onReferenceSelect`    | The user selects words or clears the selection: `{ text, reference }`, with empty `Tokens` when cleared |
+| `onSwitchPanelSides`   | The user asks to move the viewer to the other side of your layout. The element does not move itself     |
+| `onLoadError`          | `original` could not be loaded for display, and on every failed Retry: `{ message }`, for your logs     |
+| `onSaveDocumentFailed` | "Download document" could not save a copy of `original`. The element shows no message: tell the user    |
 
 ## Language enum
 
@@ -226,7 +255,7 @@ With the Validation Station package, its artifacts carry the extraction result (
 | `deploymentUrl` | `du-dv-wc` joined onto `getAppBase()` | Base URL the web component's files are served from. A string, or a `() => string \| Promise<string>` resolver |
 | `includeFonts`  | `false`                               | Injects the component's `fonts.css` (Material Icons) as a light-DOM stylesheet                                |
 
-Serve the **whole** contents of `node_modules/@uipath/du-document-viewer-wc` at that URL — for Vite, copy it into `public/du-dv-wc` before `dev` and `build`. Without `du-assets/`, rendering and translations fail silently. Keep the staged copy out of git and in step with the version this package's types are built against (`1.0.0-beta.1`).
+Serve the **whole** contents of `node_modules/@uipath/du-document-viewer-wc` at that URL — for Vite, copy it into `public/du-dv-wc` before `dev` and `build`. Without `du-assets/`, rendering and translations fail silently. Keep the staged copy out of git and in step with the version this package's types are built against (`1.0.0-beta.2`). pdf.js is not bundled into `main.js`: the element loads it at run time from `du-assets/`, and shows a load error with a Retry button when it cannot.
 
 The notes in the Validation Station README's [Hosting the web component](https://github.com/UiPath/uipath-ui-widgets/tree/develop/packages/validation-station#hosting-the-web-component) apply here as well: call it once, the returned promise is the error channel, `deploymentUrl` is a script source — never derive it from user input — and self-hosting needs no more than `script-src 'self'`.
 
@@ -250,12 +279,16 @@ import type {
   DocumentViewerContentData,
   DocumentViewerEventProps,
   DocumentViewerFloatingButtonsOptions,
+  DocumentViewerLoadError,
   DocumentViewerOptions,
   DocumentViewerProps,
   DocumentViewerSelection,
+  DocumentViewerSource,
+  DocumentViewerUrl,
   DocumentViewerWcConfig,
   DvArtifactsSource,
   DvDocumentArtifacts,
+  DvViewerArtifacts,
   DvTheme,
   GoToPage,
   GoToPageResult,

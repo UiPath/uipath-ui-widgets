@@ -111,6 +111,32 @@ describe("DocumentViewer", () => {
     expect(el.outlineReference).toBeNull();
   });
 
+  it("hands a PDF without a dom to the element as it is", () => {
+    const pdf = new Blob(["%PDF-1.7"], { type: "application/pdf" });
+    mockUseResolvedArtifacts.mockReturnValue({
+      artifacts: { original: pdf },
+      error: null,
+    });
+    const { container } = render(
+      <DocumentViewer artifacts={{ original: pdf }} />,
+    );
+    const el = element(container);
+    expect(el.document).toBe(pdf);
+    expect(el.dom).toBeUndefined();
+  });
+
+  it("passes a URL that needs a token through untouched", () => {
+    const original = { url: "https://storage.example.com/f", authToken: "t" };
+    mockUseResolvedArtifacts.mockReturnValue({
+      artifacts: { ...artifacts, original },
+      error: null,
+    });
+    const { container } = render(
+      <DocumentViewer artifacts={{ ...artifacts, original }} />,
+    );
+    expect(element(container).document).toBe(original);
+  });
+
   it("leaves unset inputs unassigned", () => {
     const { container } = render(<DocumentViewer artifacts={artifacts} />);
     const el = element(container);
@@ -169,6 +195,8 @@ describe("DocumentViewer", () => {
     ["goToPageResult", "onGoToPageResult", { success: true, pageNumber: 2 }],
     ["referenceSelect", "onReferenceSelect", { text: "Total", reference }],
     ["switchPanelSides", "onSwitchPanelSides", undefined],
+    ["loadError", "onLoadError", { message: "HTTP 404" }],
+    ["saveDocumentFailed", "onSaveDocumentFailed", undefined],
   ])("reports %s through %s", (event, prop, detail) => {
     const handler = vi.fn();
     const { container } = render(

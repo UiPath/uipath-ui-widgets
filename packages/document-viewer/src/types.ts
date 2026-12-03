@@ -1,7 +1,10 @@
 import type {
   DocumentViewerFloatingButtonsOptions,
+  DocumentViewerLoadError,
   DocumentViewerOptions,
   DocumentViewerSelection,
+  DocumentViewerSource,
+  DocumentViewerUrl,
   GoToPage,
   GoToPageResult,
   GoToPageTarget,
@@ -14,9 +17,14 @@ import type { CSSProperties } from "react";
 
 export type {
   DocumentViewerFloatingButtonsOptions,
+  // Payload of `onLoadError`.
+  DocumentViewerLoadError,
   DocumentViewerOptions,
   // Payload of `onReferenceSelect`.
   DocumentViewerSelection,
+  // What `artifacts.original` takes, and its URL-with-token form.
+  DocumentViewerSource,
+  DocumentViewerUrl,
   // The `goToPage` command and its outcome.
   GoToPage,
   GoToPageResult,
@@ -58,19 +66,41 @@ export enum DocumentViewerLanguage {
 export type DvTheme = WcTheme;
 
 /**
- * What the viewer renders: the digitised document model, plus the original
- * (enables the page view) and its text (enables the text view).
+ * What the viewer renders, as the `artifacts` prop takes it: the digitised
+ * document model, the original (enables the page view) and its text (enables
+ * the text view).
  *
- * The same `dom`, `original` and `text` members as the Validation Station's
- * `DuDocumentArtifacts` and the Classification Station's `CsDocumentArtifacts`,
- * so either can be passed as is.
+ * The Validation Station's `DuDocumentArtifacts` and the Classification
+ * Station's `CsDocumentArtifacts` both fit, so either can be passed as is.
  */
-export interface DvDocumentArtifacts {
-  /** The digitized document. Nothing renders without it. */
+export interface DvViewerArtifacts {
+  /**
+   * The digitized document. Required, except when `original` is a PDF: that
+   * renders without it, with no words to select or search and no text view.
+   */
+  dom?: DuFramework.DocumentEntity;
+  /**
+   * The original document. Enables the page view. A base64 data URL, an
+   * http(s) or `blob:` URL, `{ url, authToken }` for a URL that needs a bearer
+   * token, a PDF's bytes (`ArrayBuffer` or `Uint8Array`), or a `Blob`/`File`
+   * (a PDF, or an image when its `type` starts with `image/`). Without `dom`,
+   * only a PDF renders.
+   */
+  original?: DocumentViewerSource;
+  /** The document text. Enables the text view, which needs `dom`. */
+  text?: string;
+}
+
+/**
+ * What `fetchDvDocumentArtifacts` and `useDvDocumentArtifacts` read from
+ * a bucket: always the DOM, and the original as a base64 data URL.
+ */
+export interface DvDocumentArtifacts extends DvViewerArtifacts {
+  /** The digitized document. */
   dom: DuFramework.DocumentEntity;
-  /** The original document as a base64 data URL. Enables the page view. */
+  /** The original document as a base64 data URL, when its path is set. */
   original: string | undefined;
-  /** The document text. Enables the text view. */
+  /** The document text, when its path is set. */
   text: string | undefined;
 }
 
@@ -106,8 +136,11 @@ export interface DvArtifactsSource {
   sdk?: UiPath;
   /** A task's bucket descriptor — required for self-fetching mode. */
   data?: DocumentViewerContentData;
-  /** Pre-fetched artifacts. When supplied, no fetch is performed. */
-  artifacts?: DvDocumentArtifacts;
+  /**
+   * Pre-fetched artifacts. When supplied, no fetch is performed. Takes the
+   * original in any form the viewer reads, and a PDF without `dom`.
+   */
+  artifacts?: DvViewerArtifacts;
 }
 
 /** The element's events. Mirrors the web component's `IDocumentViewerWcEventMap`. */
@@ -133,6 +166,19 @@ export interface DocumentViewerEventProps {
    * `options.floatingButtonsOptions.hideSwitchPanelSidesButton`.
    */
   onSwitchPanelSides?: () => void;
+  /**
+   * The original could not be loaded for display: its download failed, or it
+   * is not a file the viewer can read. Fires again on every failed Retry. The
+   * element shows the error with a Retry button itself; `message` is for your
+   * logs, not for display.
+   */
+  onLoadError?: (error: DocumentViewerLoadError) => void;
+  /**
+   * The user's "Download document" action could not save a copy of the
+   * original. The element shows no message, so tell the user yourself. Show
+   * the action with `options.floatingButtonsOptions.showDownloadButton`.
+   */
+  onSaveDocumentFailed?: () => void;
 }
 
 /** Props for `DocumentViewer`. See {@link DvArtifactsSource} for the data modes. */
