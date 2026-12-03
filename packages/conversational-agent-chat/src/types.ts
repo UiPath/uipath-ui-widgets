@@ -1,4 +1,5 @@
 import {
+  type ApChatTheme,
   type AutopilotChatAllowedAttachments,
   AutopilotChatMode,
   type AutopilotChatRenderer,
@@ -26,14 +27,7 @@ export type Locale =
   | "zh-TW"
   | "keys";
 
-// Apollo chat themes. "future-*" are Studio Web's Modern UI themes.
-export type Theme =
-  | "light"
-  | "dark"
-  | "light-hc"
-  | "dark-hc"
-  | "future-light"
-  | "future-dark";
+export type Theme = ApChatTheme;
 
 export interface OverrideLabels {
   title?: string;
