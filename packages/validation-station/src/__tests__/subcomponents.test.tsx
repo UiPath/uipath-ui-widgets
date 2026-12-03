@@ -11,10 +11,10 @@ vi.mock("../loadValidationStationWc", () => ({
   DU_WC_TAGS: {
     validationStation: "ui-du-validation-station-standalone-wc-element",
     documentViewer: "ui-du-document-viewer-standalone-wc-element",
-    compactFieldsForm: "ui-du-compact-fields-form-standalone-wc-element",
-    compactTableEditor: "ui-du-compact-table-editor-standalone-wc-element",
-    compactBusinessRules: "ui-du-compact-business-rules-standalone-wc-element",
-    compactDocTypeField: "ui-du-compact-doc-type-field-standalone-wc-element",
+    fieldsForm: "ui-du-fields-form-standalone-wc-element",
+    tableEditor: "ui-du-table-editor-standalone-wc-element",
+    businessRulesPanel: "ui-du-business-rules-panel-standalone-wc-element",
+    documentTypeField: "ui-du-document-type-field-standalone-wc-element",
   },
   convertToPersistentTag: (tag: string) =>
     tag.replace(/-element$/, "-persistent-element"),
@@ -53,16 +53,16 @@ vi.mock("../processedDocument/save", () => ({
 import type { ProcessedDocument } from "../processedDocument/types";
 import type { IxpDocumentArtifacts } from "../types";
 import type {
-  CompactBusinessRulesProps,
-  CompactDocTypeFieldProps,
-  CompactFieldsFormProps,
-  CompactTableEditorProps,
+  BusinessRulesPanelProps,
+  DocumentTypeFieldProps,
+  FieldsFormProps,
+  TableEditorProps,
   DocumentViewerProps,
 } from "../subcomponents/types";
-import { CompactBusinessRules } from "../subcomponents/CompactBusinessRules";
-import { CompactDocTypeField } from "../subcomponents/CompactDocTypeField";
-import { CompactFieldsForm } from "../subcomponents/CompactFieldsForm";
-import { CompactTableEditor } from "../subcomponents/CompactTableEditor";
+import { BusinessRulesPanel } from "../subcomponents/BusinessRulesPanel";
+import { DocumentTypeField } from "../subcomponents/DocumentTypeField";
+import { FieldsForm } from "../subcomponents/FieldsForm";
+import { TableEditor } from "../subcomponents/TableEditor";
 import { DocumentViewer } from "../subcomponents/DocumentViewer";
 
 const mockArtifacts = {
@@ -79,8 +79,8 @@ const mockArtifacts = {
 // the real elements' artifact inputs on the three IXP-capable tags. Defined
 // once, for the whole file: every test on these tags renders onto these stubs.
 for (const base of [
-  "ui-du-compact-fields-form-standalone-wc-element",
-  "ui-du-compact-table-editor-standalone-wc-element",
+  "ui-du-fields-form-standalone-wc-element",
+  "ui-du-table-editor-standalone-wc-element",
   "ui-du-document-viewer-standalone-wc-element",
 ]) {
   for (const t of [base, base.replace(/-element$/, "-persistent-element")]) {
@@ -148,24 +148,24 @@ const cases: Array<{
     tag: "ui-du-document-viewer-standalone-wc-element",
   },
   {
-    name: "CompactFieldsForm",
-    Component: CompactFieldsForm,
-    tag: "ui-du-compact-fields-form-standalone-wc-element",
+    name: "FieldsForm",
+    Component: FieldsForm,
+    tag: "ui-du-fields-form-standalone-wc-element",
   },
   {
-    name: "CompactTableEditor",
-    Component: CompactTableEditor,
-    tag: "ui-du-compact-table-editor-standalone-wc-element",
+    name: "TableEditor",
+    Component: TableEditor,
+    tag: "ui-du-table-editor-standalone-wc-element",
   },
   {
-    name: "CompactBusinessRules",
-    Component: CompactBusinessRules,
-    tag: "ui-du-compact-business-rules-standalone-wc-element",
+    name: "BusinessRulesPanel",
+    Component: BusinessRulesPanel,
+    tag: "ui-du-business-rules-panel-standalone-wc-element",
   },
   {
-    name: "CompactDocTypeField",
-    Component: CompactDocTypeField,
-    tag: "ui-du-compact-doc-type-field-standalone-wc-element",
+    name: "DocumentTypeField",
+    Component: DocumentTypeField,
+    tag: "ui-du-document-type-field-standalone-wc-element",
   },
 ];
 
@@ -214,19 +214,19 @@ describe.each(cases)("$name", ({ Component, tag }) => {
 
 describe.each([
   {
-    name: "CompactFieldsForm",
-    Component: CompactFieldsForm as React.FC<any>,
-    tag: "ui-du-compact-fields-form-standalone-wc-element",
+    name: "FieldsForm",
+    Component: FieldsForm as React.FC<any>,
+    tag: "ui-du-fields-form-standalone-wc-element",
   },
   {
-    name: "CompactTableEditor",
-    Component: CompactTableEditor as React.FC<any>,
-    tag: "ui-du-compact-table-editor-standalone-wc-element",
+    name: "TableEditor",
+    Component: TableEditor as React.FC<any>,
+    tag: "ui-du-table-editor-standalone-wc-element",
   },
   {
-    name: "CompactBusinessRules",
-    Component: CompactBusinessRules as React.FC<any>,
-    tag: "ui-du-compact-business-rules-standalone-wc-element",
+    name: "BusinessRulesPanel",
+    Component: BusinessRulesPanel as React.FC<any>,
+    tag: "ui-du-business-rules-panel-standalone-wc-element",
   },
 ])("$name message bus", ({ Component, tag }) => {
   it("forwards `ui-du-vs-wc-message` to onWcMessage", async () => {
@@ -242,7 +242,7 @@ describe.each([
   });
 });
 
-describe("CompactFieldsForm save wiring", () => {
+describe("FieldsForm save wiring", () => {
   const sdk = {} as any;
   const data = { DocumentId: "doc-123", FolderId: 42 } as any;
 
@@ -257,7 +257,7 @@ describe("CompactFieldsForm save wiring", () => {
     const onSubmit = vi.fn();
     const onSaveAsDraft = vi.fn();
     const { container } = render(
-      <CompactFieldsForm
+      <FieldsForm
         sdk={props.sdk}
         data={props.data}
         onSubmit={onSubmit}
@@ -265,7 +265,7 @@ describe("CompactFieldsForm save wiring", () => {
       />,
     );
     const el = container.querySelector(
-      "ui-du-compact-fields-form-standalone-wc-element",
+      "ui-du-fields-form-standalone-wc-element",
     )!;
     el.dispatchEvent(
       new CustomEvent("saveValidatedDataRequest", { detail: submitDetail }),
@@ -352,10 +352,10 @@ describe("CompactFieldsForm save wiring", () => {
     mockSubmitValidatedData.mockResolvedValue(failure);
     const onSubmit = vi.fn();
     const { container } = render(
-      <CompactFieldsForm sdk={sdk} data={data} onSubmit={onSubmit} />,
+      <FieldsForm sdk={sdk} data={data} onSubmit={onSubmit} />,
     );
     const el = container.querySelector(
-      "ui-du-compact-fields-form-standalone-wc-element",
+      "ui-du-fields-form-standalone-wc-element",
     )!;
 
     el.dispatchEvent(
@@ -372,14 +372,14 @@ describe("CompactFieldsForm save wiring", () => {
   it("emits the exception request untouched", () => {
     const onReportException = vi.fn();
     const { container } = render(
-      <CompactFieldsForm
+      <FieldsForm
         sdk={sdk}
         data={data}
         onReportException={onReportException}
       />,
     );
     const el = container.querySelector(
-      "ui-du-compact-fields-form-standalone-wc-element",
+      "ui-du-fields-form-standalone-wc-element",
     )!;
 
     const detail = {
@@ -394,9 +394,7 @@ describe("CompactFieldsForm save wiring", () => {
 
 // The three subcomponents sharing the extraction store with `ValidationStation`.
 const storeCases = cases.filter(({ name }) =>
-  ["CompactFieldsForm", "CompactTableEditor", "CompactBusinessRules"].includes(
-    name,
-  ),
+  ["FieldsForm", "TableEditor", "BusinessRulesPanel"].includes(name),
 );
 
 describe.each(storeCases)("$name message bus", ({ Component, tag }) => {
@@ -413,9 +411,7 @@ describe.each(storeCases)("$name message bus", ({ Component, tag }) => {
 });
 
 describe.each(
-  cases.filter(({ name }) =>
-    ["CompactFieldsForm", "CompactTableEditor"].includes(name),
-  ),
+  cases.filter(({ name }) => ["FieldsForm", "TableEditor"].includes(name)),
 )("$name prediction", ({ Component, tag }) => {
   it("hands the element the artifacts' predictedExtractionResult", () => {
     const predictedExtractionResult = { predicted: true };
@@ -433,7 +429,7 @@ describe.each(
 });
 
 const ixpCases = cases.filter(({ name }) =>
-  ["CompactFieldsForm", "CompactTableEditor", "DocumentViewer"].includes(name),
+  ["FieldsForm", "TableEditor", "DocumentViewer"].includes(name),
 );
 
 describe.each(ixpCases)("$name with an IXP document", ({ Component, tag }) => {
@@ -510,7 +506,7 @@ describe("DocumentViewer IXP document inputs", () => {
   });
 });
 
-describe("CompactFieldsForm save wiring for a Flow document", () => {
+describe("FieldsForm save wiring for a Flow document", () => {
   const sdk = { id: "sdk" } as any;
 
   it.each([
@@ -532,7 +528,7 @@ describe("CompactFieldsForm save wiring for a Flow document", () => {
       getMock().mockResolvedValue(outcome);
       const callback = vi.fn();
       const { container } = render(
-        <CompactFieldsForm
+        <FieldsForm
           sdk={sdk}
           processedDocument={processedDocument}
           {...{ [prop]: callback }}
@@ -540,7 +536,7 @@ describe("CompactFieldsForm save wiring for a Flow document", () => {
       );
       const detail = { documentId: "run-1", validatedData: { output: {} } };
       container
-        .querySelector("ui-du-compact-fields-form-standalone-wc-element")!
+        .querySelector("ui-du-fields-form-standalone-wc-element")!
         .dispatchEvent(new CustomEvent(event, { detail }));
 
       await waitFor(() =>
@@ -560,7 +556,7 @@ describe("CompactFieldsForm save wiring for a Flow document", () => {
     mockSubmitValidatedData.mockResolvedValue({ success: true });
     const data = { DocumentId: "doc-123", FolderId: 42 } as any;
     const { container } = render(
-      <CompactFieldsForm
+      <FieldsForm
         sdk={sdk}
         data={data}
         processedDocument={processedDocument}
@@ -568,7 +564,7 @@ describe("CompactFieldsForm save wiring for a Flow document", () => {
     );
     const detail = { documentId: "doc-123", validatedData: {} };
     container
-      .querySelector("ui-du-compact-fields-form-standalone-wc-element")!
+      .querySelector("ui-du-fields-form-standalone-wc-element")!
       .dispatchEvent(new CustomEvent("saveValidatedDataRequest", { detail }));
 
     await waitFor(() =>
@@ -581,10 +577,10 @@ describe("CompactFieldsForm save wiring for a Flow document", () => {
 describe("artifact representation per wrapper (types)", () => {
   it("lets only the IXP-capable wrappers take IXP artifacts", () => {
     const ixp = { artifacts: ixpArtifacts };
-    expectTypeOf(ixp).toExtend<CompactFieldsFormProps>();
-    expectTypeOf(ixp).toExtend<CompactTableEditorProps>();
+    expectTypeOf(ixp).toExtend<FieldsFormProps>();
+    expectTypeOf(ixp).toExtend<TableEditorProps>();
     expectTypeOf(ixp).toExtend<DocumentViewerProps>();
-    expectTypeOf(ixp).not.toExtend<CompactBusinessRulesProps>();
-    expectTypeOf(ixp).not.toExtend<CompactDocTypeFieldProps>();
+    expectTypeOf(ixp).not.toExtend<BusinessRulesPanelProps>();
+    expectTypeOf(ixp).not.toExtend<DocumentTypeFieldProps>();
   });
 });

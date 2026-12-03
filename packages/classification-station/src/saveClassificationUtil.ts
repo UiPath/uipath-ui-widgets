@@ -1,13 +1,13 @@
-import type {
-  IClassifierResultDTO,
-  ICsSaveClassificationAsDraftRequest,
-  ICsSaveClassificationRequest,
-} from "@uipath/du-classification-station-wc";
+import type { IClassifierResultDTO } from "@uipath/du-classification-station-wc";
 import type { CsContentValidationData } from "@uipath/du-utils";
 import { BucketService } from "@uipath/uipath-typescript/buckets";
 import type { UiPath } from "@uipath/uipath-typescript/core";
 import { strToU8, zipSync } from "fflate";
 import { folderScope } from "./bucketArtifactsUtil.js";
+import type {
+  CsSaveClassificationAsDraftRequest,
+  CsSaveClassificationRequest,
+} from "./types.js";
 
 export interface SaveClassificationResult {
   success: boolean;
@@ -85,7 +85,7 @@ async function uploadClassification(
 export function submitClassification(
   sdk: UiPath,
   data: CsContentValidationData,
-  request: ICsSaveClassificationRequest,
+  request: CsSaveClassificationRequest,
 ): Promise<SaveClassificationResult> {
   return uploadClassification(sdk, data, request.classification);
 }
@@ -94,7 +94,7 @@ export function submitClassification(
 export function saveClassificationAsDraft(
   sdk: UiPath,
   data: CsContentValidationData,
-  request: ICsSaveClassificationAsDraftRequest,
+  request: CsSaveClassificationAsDraftRequest,
 ): Promise<SaveClassificationResult> {
   return uploadClassification(sdk, data, request.classification);
 }

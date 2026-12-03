@@ -116,7 +116,7 @@ function InvoiceReviewWorkspacePage({
           <Chip
             size="small"
             variant="outlined"
-            label="5 compact components · 1 shared instance-id"
+            label="5 subcomponents · 1 shared instance-id"
           />
         </Box>
 

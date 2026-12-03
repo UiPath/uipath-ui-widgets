@@ -1,16 +1,16 @@
 import type {
-  ICompactFieldsFormStandaloneWcEventMap,
-  ICompactFieldsFormStandaloneWcJsxProps,
+  IFieldsFormStandaloneWcEventMap,
+  IFieldsFormStandaloneWcJsxProps,
 } from "@uipath/du-validation-station-wc";
 import { useWcRef } from "../bindWcEvents.js";
 import { DU_WC_TAGS } from "../loadValidationStationWc.js";
 import { createSaveHandlers } from "../saveHandlers.js";
 import { renderWcElement, resolveArtifacts } from "./shared.js";
-import type { CompactFieldsFormProps } from "./types.js";
+import type { FieldsFormProps } from "./types.js";
 import { useWcElement } from "./useWcElement.js";
 
 /**
- * React wrapper for `<ui-du-compact-fields-form-standalone-wc-element>` — the
+ * React wrapper for `<ui-du-fields-form-standalone-wc-element>` — the
  * extraction-fields panel without a document viewer. The only save-capable
  * subcomponent: given `sdk` + `data` it persists the submit and draft flows
  * itself, and given `sdk` + `processedDocument` the exception flow too, exactly
@@ -19,7 +19,7 @@ import { useWcElement } from "./useWcElement.js";
  *
  * Takes a Document Understanding or an IXP document, like `ValidationStation`.
  */
-export const CompactFieldsForm: React.FC<CompactFieldsFormProps> = ({
+export const FieldsForm: React.FC<FieldsFormProps> = ({
   sdk,
   data,
   artifacts: providedArtifacts,
@@ -56,7 +56,7 @@ export const CompactFieldsForm: React.FC<CompactFieldsFormProps> = ({
   onReportException,
 }) => {
   const { artifacts, error, wcReady, tag, commonProps } = useWcElement({
-    baseTag: DU_WC_TAGS.compactFieldsForm,
+    baseTag: DU_WC_TAGS.fieldsForm,
     dataSource: {
       sdk,
       data,
@@ -82,7 +82,7 @@ export const CompactFieldsForm: React.FC<CompactFieldsFormProps> = ({
     );
 
   // The document may be in either representation, and so may its events.
-  const ref = useWcRef<ICompactFieldsFormStandaloneWcEventMap>(
+  const ref = useWcRef<IFieldsFormStandaloneWcEventMap>(
     {
       loaded: onLoaded,
       dirty: onDirtyChange,
@@ -113,7 +113,7 @@ export const CompactFieldsForm: React.FC<CompactFieldsFormProps> = ({
     customizationInfo,
   } = gate.artifacts;
 
-  const props: ICompactFieldsFormStandaloneWcJsxProps = {
+  const props: IFieldsFormStandaloneWcJsxProps = {
     ...commonProps,
     enableSaveAsDraft,
     options,

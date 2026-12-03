@@ -71,7 +71,7 @@ function resolvePersistence(
 
 /**
  * Builds the save/draft/exception listeners shared by the two save-capable
- * widgets, `ValidationStation` and `CompactFieldsForm`, so their behaviour
+ * widgets, `ValidationStation` and `FieldsForm`, so their behaviour
  * cannot drift: each persists when it can, tracks the flow once, and emits the
  * request with the outcome attached only when it was the one that saved.
  */

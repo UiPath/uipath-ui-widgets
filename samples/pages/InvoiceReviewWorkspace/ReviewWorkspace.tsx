@@ -1,13 +1,13 @@
 import { Box, Typography } from "@mui/material";
 import {
-  CompactBusinessRules,
-  CompactDocTypeField,
-  CompactFieldsForm,
-  CompactTableEditor,
+  BusinessRulesPanel,
+  DocumentTypeField,
+  FieldsForm,
+  TableEditor,
   DocumentViewer,
   useDuDocumentArtifacts,
   ValidationStationLanguage,
-  type CompactFieldsFormProps,
+  type FieldsFormProps,
 } from "@uipath/ui-widgets-validation-station";
 import type { UiPath } from "@uipath/uipath-typescript/core";
 import { type DuFramework } from "@uipath/uipath-typescript/document-understanding";
@@ -19,14 +19,14 @@ import Panel from "./Panel";
 interface ReviewWorkspaceProps {
   sdk: UiPath;
   task: TaskGetResponse;
-  onSubmit: CompactFieldsFormProps["onSubmit"];
-  onSaveAsDraft: CompactFieldsFormProps["onSaveAsDraft"];
-  onReportException: CompactFieldsFormProps["onReportException"];
+  onSubmit: FieldsFormProps["onSubmit"];
+  onSaveAsDraft: FieldsFormProps["onSaveAsDraft"];
+  onReportException: FieldsFormProps["onReportException"];
 }
 
 /**
  * The composed review screen. It fetches the document artifacts **once** via
- * `useDuDocumentArtifacts`, then hands the same artifacts to five compact
+ * `useDuDocumentArtifacts`, then hands the same artifacts to five
  * subcomponents laid out in a custom grid. Every subcomponent carries the same
  * `instanceId`, so they share one store: selecting a field in the form
  * highlights it in the viewer, selecting the line-items table opens the table
@@ -101,7 +101,7 @@ function ReviewWorkspace({
         </Panel>
 
         <Panel area="doctype" label="Document type">
-          <CompactDocTypeField
+          <DocumentTypeField
             {...shared}
             onDocumentTypeChanged={(id) => setStatus(`Document type → ${id}`)}
           />
@@ -110,7 +110,7 @@ function ReviewWorkspace({
         <Panel area="form">
           {/* hideBusinessRules / hideDocumentTypeField: the standalone panels
               below own those surfaces, so the form drops its built-in ones. */}
-          <CompactFieldsForm
+          <FieldsForm
             {...shared}
             sdk={sdk}
             data={data}
@@ -130,14 +130,14 @@ function ReviewWorkspace({
         </Panel>
 
         <Panel area="table" label="Line items — select a table field to edit">
-          <CompactTableEditor
+          <TableEditor
             {...shared}
             onClosed={() => setStatus("Closed table editor")}
           />
         </Panel>
 
         <Panel area="rules" label="Business rules">
-          <CompactBusinessRules
+          <BusinessRulesPanel
             {...shared}
             onBusinessRuleClick={(rule) =>
               setStatus(`Rule clicked → field ${rule.fieldId}`)

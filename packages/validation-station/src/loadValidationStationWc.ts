@@ -100,10 +100,10 @@ export const VALIDATION_STATION_TAG =
 export const DU_WC_TAGS = {
   validationStation: VALIDATION_STATION_TAG,
   documentViewer: "ui-du-document-viewer-standalone-wc-element",
-  compactFieldsForm: "ui-du-compact-fields-form-standalone-wc-element",
-  compactTableEditor: "ui-du-compact-table-editor-standalone-wc-element",
-  compactBusinessRules: "ui-du-compact-business-rules-standalone-wc-element",
-  compactDocTypeField: "ui-du-compact-doc-type-field-standalone-wc-element",
+  fieldsForm: "ui-du-fields-form-standalone-wc-element",
+  tableEditor: "ui-du-table-editor-standalone-wc-element",
+  businessRulesPanel: "ui-du-business-rules-panel-standalone-wc-element",
+  documentTypeField: "ui-du-document-type-field-standalone-wc-element",
 } as const;
 
 /** Maps a base element tag to its persistent (`forceDestroy()`-capable) variant. */

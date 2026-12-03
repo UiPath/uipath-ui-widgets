@@ -159,11 +159,10 @@ describe("tag names", () => {
     expect(DU_WC_TAGS).toEqual({
       validationStation: "ui-du-validation-station-standalone-wc-element",
       documentViewer: "ui-du-document-viewer-standalone-wc-element",
-      compactFieldsForm: "ui-du-compact-fields-form-standalone-wc-element",
-      compactTableEditor: "ui-du-compact-table-editor-standalone-wc-element",
-      compactBusinessRules:
-        "ui-du-compact-business-rules-standalone-wc-element",
-      compactDocTypeField: "ui-du-compact-doc-type-field-standalone-wc-element",
+      fieldsForm: "ui-du-fields-form-standalone-wc-element",
+      tableEditor: "ui-du-table-editor-standalone-wc-element",
+      businessRulesPanel: "ui-du-business-rules-panel-standalone-wc-element",
+      documentTypeField: "ui-du-document-type-field-standalone-wc-element",
     });
     expect(DU_WC_TAGS.validationStation).toBe(VALIDATION_STATION_TAG);
   });

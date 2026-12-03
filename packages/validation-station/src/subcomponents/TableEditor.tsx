@@ -1,19 +1,25 @@
 import type {
-  ICompactBusinessRulesStandaloneWcEventMap,
-  ICompactBusinessRulesStandaloneWcJsxProps,
+  ITableEditorStandaloneWcEventMap,
+  ITableEditorStandaloneWcJsxProps,
 } from "@uipath/du-validation-station-wc";
 import { useWcRef } from "../bindWcEvents.js";
 import { DU_WC_TAGS } from "../loadValidationStationWc.js";
 import { renderWcElement, resolveArtifacts } from "./shared.js";
-import type { CompactBusinessRulesProps } from "./types.js";
+import type { TableEditorProps } from "./types.js";
 import { useWcElement } from "./useWcElement.js";
 
 /**
- * React wrapper for `<ui-du-compact-business-rules-standalone-wc-element>` — a
- * read-only panel surfacing the evaluated business rules for the shared store.
- * Pair it with a fields-form / table-editor via a shared `instanceId`.
+ * React wrapper for `<ui-du-table-editor-standalone-wc-element>` — an
+ * inline editor for a single extracted table. Edit-only (no save flow): persist
+ * via `onExtractionResultChanged` / `onFieldValueChanged` / `onDirtyChange`. It
+ * renders a table only while a table field is selected in the store — select
+ * one via `selectAndFocusFieldValueByPath` (use `valueIndex: -1` to target the
+ * table itself) or from a sibling element sharing the same `instanceId`.
+ *
+ * Takes a Document Understanding or an IXP document; `onExtractionResultChanged`
+ * reports in the representation it was given.
  */
-export const CompactBusinessRules: React.FC<CompactBusinessRulesProps> = ({
+export const TableEditor: React.FC<TableEditorProps> = ({
   instanceId,
   theme,
   language,
@@ -22,6 +28,9 @@ export const CompactBusinessRules: React.FC<CompactBusinessRulesProps> = ({
   className,
   style,
   options,
+  isTableSelectionEnabled,
+  isDrawingTableSelectionCells,
+  applyTableSelection,
   setFieldValueByPath,
   selectAndFocusFieldValueByPath,
   deleteFieldValueByPath,
@@ -37,12 +46,12 @@ export const CompactBusinessRules: React.FC<CompactBusinessRulesProps> = ({
   onSelectAndFocusFieldValueByPathResult,
   onDeleteFieldValueByPathResult,
   onWcMessage,
-  onBusinessRulesToggle,
-  onBusinessRuleClick,
+  onTableSelectionEvent,
+  onClosed,
   ...dataSource
 }) => {
   const { artifacts, error, wcReady, tag, commonProps } = useWcElement({
-    baseTag: DU_WC_TAGS.compactBusinessRules,
+    baseTag: DU_WC_TAGS.tableEditor,
     dataSource,
     common: {
       instanceId,
@@ -54,7 +63,7 @@ export const CompactBusinessRules: React.FC<CompactBusinessRulesProps> = ({
       style,
     },
   });
-  const ref = useWcRef<ICompactBusinessRulesStandaloneWcEventMap>(
+  const ref = useWcRef<ITableEditorStandaloneWcEventMap>(
     {
       loaded: onLoaded,
       dirty: onDirtyChange,
@@ -68,18 +77,26 @@ export const CompactBusinessRules: React.FC<CompactBusinessRulesProps> = ({
         onSelectAndFocusFieldValueByPathResult,
       deleteFieldValueByPathResult: onDeleteFieldValueByPathResult,
       "ui-du-vs-wc-message": onWcMessage,
-      businessRulesToggle: onBusinessRulesToggle,
-      businessRuleClick: onBusinessRuleClick,
+      tableSelectionEvent: onTableSelectionEvent,
+      closed: onClosed,
     },
     persistent,
   );
 
   const gate = resolveArtifacts(error, wcReady, artifacts);
   if (!gate.ready) return gate.fallback;
-  const { taxonomy, extractionResult, customizationInfo } = gate.artifacts;
+  const {
+    taxonomy,
+    extractionResult,
+    predictedExtractionResult,
+    customizationInfo,
+  } = gate.artifacts;
 
-  const props: ICompactBusinessRulesStandaloneWcJsxProps = {
+  const props: ITableEditorStandaloneWcJsxProps = {
     ...commonProps,
+    isTableSelectionEnabled,
+    isDrawingTableSelectionCells,
+    applyTableSelection,
     options,
     discardChanges,
     setFieldValueByPath,
@@ -87,6 +104,7 @@ export const CompactBusinessRules: React.FC<CompactBusinessRulesProps> = ({
     deleteFieldValueByPath,
     taxonomy,
     extractionResult,
+    predictedExtractionResult,
     customizationInfo,
   };
 

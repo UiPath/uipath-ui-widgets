@@ -43,7 +43,7 @@ export interface DuArtifactsSource {
 
 /**
  * The data source of the widgets that take either representation —
- * `ValidationStation`, `CompactFieldsForm`, `CompactTableEditor` and
+ * `ValidationStation`, `FieldsForm`, `TableEditor` and
  * `DocumentViewer`: {@link DuArtifactsSource}, whose `artifacts` may also be in
  * the IXP representation, plus a third mode:
  *

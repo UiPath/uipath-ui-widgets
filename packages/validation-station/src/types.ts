@@ -153,9 +153,9 @@ export interface DuDocumentArtifacts {
 
 /**
  * {@link DuDocumentArtifacts} with the taxonomy and the extraction result in
- * the IXP (JSON Schema) representation. `ValidationStation`, `CompactFieldsForm`,
- * `CompactTableEditor` and `DocumentViewer` take it; `CompactBusinessRules` and
- * `CompactDocTypeField` take the Document Understanding representation only.
+ * the IXP (JSON Schema) representation. `ValidationStation`, `FieldsForm`,
+ * `TableEditor` and `DocumentViewer` take it; `BusinessRulesPanel` and
+ * `DocumentTypeField` take the Document Understanding representation only.
  *
  * `fetchProcessedDocumentArtifacts` produces one of these from a Flow
  * `ProcessedDocument`.
@@ -181,7 +181,7 @@ export interface IxpDocumentArtifacts extends Omit<
 }
 
 /**
- * The artifacts `ValidationStation`, `CompactFieldsForm`, `CompactTableEditor`
+ * The artifacts `ValidationStation`, `FieldsForm`, `TableEditor`
  * and `DocumentViewer` take: either representation.
  */
 export type ValidationStationArtifacts =
@@ -190,7 +190,7 @@ export type ValidationStationArtifacts =
 
 /**
  * The save flows every save-capable widget reports — `ValidationStation` and
- * `CompactFieldsForm`. Both implement them identically, so a host swapping one
+ * `FieldsForm`. Both implement them identically, so a host swapping one
  * for the other keeps its handlers.
  */
 export interface DuSaveCallbacks {
@@ -240,12 +240,12 @@ export interface DuSaveCallbacks {
 /**
  * Callbacks for the edit/state events reported by the four widgets that share
  * the Validation Station's extraction store: the full `ValidationStation`, the
- * compact fields form, the table editor and the business-rules panel. One store
+ * fields form, the table editor and the business-rules panel. One store
  * means one set of events — an edit or selection driven through any of them
  * reaches the others — so a host swapping one for another keeps its handlers.
  *
  * `DocumentViewer` (`loaded`, `selectAndFocusFieldValueByPathResult`) and
- * `CompactDocTypeField` (`loaded`, `documentTypeChanged`) overlap on a few of
+ * `DocumentTypeField` (`loaded`, `documentTypeChanged`) overlap on a few of
  * these and declare them on their own props instead.
  *
  * Mirrors the web component's `IVsWcCommonStateEventMap`.
@@ -290,9 +290,9 @@ export interface VsStateEventProps {
    *   overlay, for a host rendering its own popover (hide the built-in one with
    *   `::part(indicator-overlay) { display: none }`).
    * - `taxonomy-field-focus-request` — an annotator clicked *Edit instructions*
-   *   on a prediction-diff warning; open `fieldId` of `documentTypeId` in your
-   *   taxonomy editor. Sent only with `options.intendedUse:
-   *   'document-annotation'`, and not by the table editor.
+   *   on a field's warning; open the last of `fieldIds` (the path from the
+   *   top-level field down) of `documentTypeId` in your taxonomy editor. Sent
+   *   only with `options.intendedUse: 'document-annotation'`.
    *
    * `instanceId` tells elements apart when several report to one handler.
    */
@@ -301,7 +301,7 @@ export interface VsStateEventProps {
 
 /**
  * Reported by the two widgets that have a `save` command: `ValidationStation`
- * and `CompactFieldsForm`. Composed alongside {@link VsStateEventProps} rather
+ * and `FieldsForm`. Composed alongside {@link VsStateEventProps} rather
  * than extending it, so the table editor and business-rules panel can take the
  * state events on their own.
  *
@@ -314,9 +314,9 @@ export interface VsSaveResultEventProps {
 
 /**
  * {@link VsStateEventProps} for the widgets that take a document in either
- * representation — `ValidationStation`, `CompactFieldsForm` and
- * `CompactTableEditor` — whose extraction result arrives in the representation
- * the document was supplied in. `CompactBusinessRules` takes Document
+ * representation — `ValidationStation`, `FieldsForm` and
+ * `TableEditor` — whose extraction result arrives in the representation
+ * the document was supplied in. `BusinessRulesPanel` takes Document
  * Understanding documents only, so it keeps the narrower
  * {@link VsStateEventProps}.
  */

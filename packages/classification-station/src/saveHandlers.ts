@@ -1,8 +1,4 @@
-import type {
-  ICsSaveClassificationAsDraftRequest,
-  ICsSaveClassificationRequest,
-  ICsSaveExceptionReportRequest,
-} from "@uipath/du-classification-station-wc";
+import type { ICsSaveExceptionReportRequest } from "@uipath/du-classification-station-wc";
 import type { CsContentValidationData } from "@uipath/du-utils";
 import type { UiPath } from "@uipath/uipath-typescript/core";
 import { folderScope } from "./bucketArtifactsUtil.js";
@@ -12,6 +8,8 @@ import {
 } from "./saveClassificationUtil.js";
 import {
   type CsSaveCallbacks,
+  type CsSaveClassificationAsDraftRequest,
+  type CsSaveClassificationRequest,
   TelemetryEvent,
   TelemetryStatus,
 } from "./types.js";
@@ -29,7 +27,7 @@ export function createSaveHandlers(
   const canPersist = !!sdk && !!data && !!folderScope(data);
 
   return {
-    handleSubmit: (request: ICsSaveClassificationRequest) => {
+    handleSubmit: (request: CsSaveClassificationRequest) => {
       if (!canPersist) {
         // No outcome to wait for, so the event records the attempt.
         trackTelemetry(TelemetryEvent.Submit, TelemetryStatus.Success);
@@ -45,7 +43,7 @@ export function createSaveHandlers(
       });
     },
 
-    handleSaveAsDraft: (request: ICsSaveClassificationAsDraftRequest) => {
+    handleSaveAsDraft: (request: CsSaveClassificationAsDraftRequest) => {
       if (!canPersist) {
         onSaveAsDraft?.(request);
         return;

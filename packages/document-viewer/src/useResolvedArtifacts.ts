@@ -4,13 +4,14 @@ import { fetchBucketArtifacts, folderScope } from "./bucketArtifactsUtil.js";
 import {
   type DvArtifactsSource,
   type DvDocumentArtifacts,
+  type DvViewerArtifacts,
   TelemetryEvent,
   TelemetryStatus,
 } from "./types.js";
 import { trackTelemetry } from "./utils/telemetryUtils.js";
 
 export interface ResolvedArtifacts {
-  artifacts: DvDocumentArtifacts | null;
+  artifacts: DvViewerArtifacts | null;
   error: string | null;
 }
 

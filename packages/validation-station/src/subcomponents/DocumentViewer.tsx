@@ -14,11 +14,10 @@ import { useWcElement } from "./useWcElement.js";
  * fields-form / table-editor by passing the same `instanceId`. Takes a
  * Document Understanding or an IXP document.
  *
- * @deprecated The web component deprecates this element in favour of
- * `<ui-du-document-viewer-wc-element>`, wrapped by `DocumentViewer` from
- * `@uipath/ui-widgets-document-viewer`. Keep this one only while it must link
- * to the other Validation Station subcomponents through `instanceId`, which the
- * new viewer cannot do yet; it will be removed when the web component drops it.
+ * Use it for a viewer linked to the other subcomponents of this package, or
+ * one that highlights fields from `taxonomy` and `extractionResult`. A viewer
+ * on its own, linked by the host through content references, is `DocumentViewer`
+ * from `@uipath/ui-widgets-document-viewer`.
  */
 export const DocumentViewer: React.FC<DocumentViewerProps> = ({
   instanceId,

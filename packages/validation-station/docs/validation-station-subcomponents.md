@@ -1,6 +1,6 @@
 # Validation Station Subcomponents (Composition)
 
-The **compact subcomponents** are the individual panels of the Document Understanding Validation Station, exposed as separate React elements you lay out yourself: `DocumentViewer`, `CompactFieldsForm`, `CompactTableEditor`, `CompactBusinessRules`, `CompactDocTypeField`. Use them to build a **custom document-review layout** instead of the single all-in-one `ValidationStation`.
+The **subcomponents** are the individual panels of the Document Understanding Validation Station, exposed as separate React elements you lay out yourself: `DocumentViewer`, `FieldsForm`, `TableEditor`, `BusinessRulesPanel`, `DocumentTypeField`. Use them to build a **custom document-review layout** instead of the single all-in-one `ValidationStation`.
 
 Package: [`@uipath/ui-widgets-validation-station`](https://www.npmjs.com/package/@uipath/ui-widgets-validation-station). They render the **same** underlying web component as the monolith (`@uipath/du-validation-station-wc`) — so all install/build/auth plumbing is identical; only the composition responsibilities are new. Full prop surface lives in the package README — this file covers the composition steps that are easy to get wrong.
 
@@ -19,9 +19,9 @@ If the user just wants the standard, self-contained review screen, use the monol
 1. **Fetch artifacts once, in the parent — never per subcomponent.** Call `useDuDocumentArtifacts(sdk, data)` — or `useProcessedDocumentArtifacts(sdk, processedDocument)` for a Flow document — once and pass the resulting `artifacts` to every panel. Each subcomponent _can_ self-fetch if given `sdk` + `data` (or `sdk` + `processedDocument`), but composing N self-fetching panels fetches the same document N times. Pre-fetch, then hand down `artifacts`. The monolithic `ValidationStation` takes the same `artifacts` / `documentId` pair, so a host that already holds the artifacts (or keeps them somewhere other than a bucket) can feed the all-in-one widget directly — see the package README's _Data sources_ section.
 2. **Give every subcomponent the same `instanceId`.** That is what makes them share one store and mirror each other's selection/edits/document-type. Different (or missing) `instanceId` → isolated stores → no cross-linking. It is immutable once mounted — set it before render, don't change it.
 3. **Set `persistent={false}` for a static layout.** The panels live in a fixed grid and are never re-parented, so they don't need the portal-survival path. Leaving `persistent` on makes React StrictMode's throwaway unmount call `forceDestroy()`, tearing down the Angular element so it never re-renders (blank panel). Only set `persistent={true}` if a panel is genuinely moved across the DOM (e.g. into a portal / tab that unmounts).
-4. **Only `CompactFieldsForm` persists.** Other panels may still be _editable_ — `CompactTableEditor` edits cells/rows, `CompactDocTypeField` changes the type — but none write to Orchestrator. Those edits land in the shared store and are committed when the user saves through the form. Submit / save-as-draft / report-exception all flow through `CompactFieldsForm` — it is the only panel that saves with `sdk` + `data` (or `sdk` + `processedDocument`).
-5. **Avoid duplicate surfaces.** If you render standalone `CompactBusinessRules` and/or `CompactDocTypeField` panels, tell the form to drop its built-in ones via `options={{ hideBusinessRules: true, hideDocumentTypeField: true }}` — otherwise the field appears twice.
-6. **Save-as-draft needs a flag.** Set `options={{ emitDtoStateChanges: true }}` on `CompactFieldsForm` or the save-as-draft flow (and `onSaveAsDraft`) never fires.
+4. **Only `FieldsForm` persists.** Other panels may still be _editable_ — `TableEditor` edits cells/rows, `DocumentTypeField` changes the type — but none write to Orchestrator. Those edits land in the shared store and are committed when the user saves through the form. Submit / save-as-draft / report-exception all flow through `FieldsForm` — it is the only panel that saves with `sdk` + `data` (or `sdk` + `processedDocument`).
+5. **Avoid duplicate surfaces.** If you render standalone `BusinessRulesPanel` and/or `DocumentTypeField` panels, tell the form to drop its built-in ones via `options={{ hideBusinessRules: true, hideDocumentTypeField: true }}` — otherwise the field appears twice.
+6. **Save-as-draft needs a flag.** Set `options={{ emitDtoStateChanges: true }}` on `FieldsForm` or the save-as-draft flow (and `onSaveAsDraft`) never fires.
 
 ## Install
 
@@ -31,19 +31,19 @@ npm install @uipath/ui-widgets-validation-station
 
 ## The Subcomponents
 
-| Component              | Purpose                                 | Editable?         | Owns save flow? | Key extra props                                                            |
-| ---------------------- | --------------------------------------- | ----------------- | --------------- | -------------------------------------------------------------------------- |
-| `DocumentViewer` ⚠️    | PDF/text viewer with bounding boxes     | No (read-only)    | No              | `onTokensSelect`, `onCurrentPageChange`, `goToPage`                        |
-| `CompactFieldsForm`    | Extraction-fields editor + save actions | Yes (fields)      | **Yes**         | `sdk`, `data`, `options`, `onSubmit`, `onSaveAsDraft`, `onReportException` |
-| `CompactTableEditor`   | Line-items / table-field editor         | Yes (cells, rows) | No              | `onClosed`, `isTableSelectionEnabled`                                      |
-| `CompactBusinessRules` | Evaluated business-rules panel          | No (read-only)    | No              | `onBusinessRuleClick`, `onBusinessRulesToggle`                             |
-| `CompactDocTypeField`  | Document-type selector                  | Yes (doc-type)    | No              | `onDocumentTypeChanged`, `onPanelOpenChange`                               |
+| Component            | Purpose                                 | Editable?         | Owns save flow? | Key extra props                                                            |
+| -------------------- | --------------------------------------- | ----------------- | --------------- | -------------------------------------------------------------------------- |
+| `DocumentViewer`     | PDF/text viewer with bounding boxes     | No (read-only)    | No              | `onTokensSelect`, `onCurrentPageChange`, `goToPage`                        |
+| `FieldsForm`         | Extraction-fields editor + save actions | Yes (fields)      | **Yes**         | `sdk`, `data`, `options`, `onSubmit`, `onSaveAsDraft`, `onReportException` |
+| `TableEditor`        | Line-items / table-field editor         | Yes (cells, rows) | No              | `onClosed`, `isTableSelectionEnabled`                                      |
+| `BusinessRulesPanel` | Evaluated business-rules panel          | No (read-only)    | No              | `onBusinessRuleClick`, `onBusinessRulesToggle`                             |
+| `DocumentTypeField`  | Document-type selector                  | Yes (doc-type)    | No              | `onDocumentTypeChanged`, `onPanelOpenChange`                               |
 
-> **Warning: `DocumentViewer` is deprecated.** `@uipath/du-validation-station-wc` `1.0.0-rc.5` deprecates the element it wraps in favour of `@uipath/du-document-viewer-wc`. Keep using it only to link the viewer to the other subcomponents through `instanceId`, which the new viewer cannot do yet. It will be removed when the web component drops the element.
+> **Note: renamed in 1.0.0-rc.7 of the web component.** These were `CompactFieldsForm`, `CompactTableEditor`, `CompactBusinessRules` and `CompactDocTypeField`. They render the compact display mode, or the modern one with `DisplayMode: 'modern'` in `customizationInfo`; give every linked panel the same `DisplayMode`.
 
-> **"Editable?" vs "Owns save flow?" — they are different questions.** _Editable_ means the panel lets the user change data in place (edit fields, edit table cells/rows, pick a document type). _Owns save flow_ means the panel writes back to Orchestrator — it takes `sdk` + `data` and exposes submit / save-as-draft / report-exception. Only `CompactFieldsForm` does the latter. Every panel sharing the same `instanceId` mutates **one shared store**, so edits made in `CompactTableEditor` (or `CompactDocTypeField`) are committed when the user saves **through `CompactFieldsForm`** — the table editor deliberately has no save button of its own. It signals its changes via `onDirtyChange` / `onFieldValueChanged` / `onExtractionResultChanged`.
+> **"Editable?" vs "Owns save flow?" — they are different questions.** _Editable_ means the panel lets the user change data in place (edit fields, edit table cells/rows, pick a document type). _Owns save flow_ means the panel writes back to Orchestrator — it takes `sdk` + `data` and exposes submit / save-as-draft / report-exception. Only `FieldsForm` does the latter. Every panel sharing the same `instanceId` mutates **one shared store**, so edits made in `TableEditor` (or `DocumentTypeField`) are committed when the user saves **through `FieldsForm`** — the table editor deliberately has no save button of its own. It signals its changes via `onDirtyChange` / `onFieldValueChanged` / `onExtractionResultChanged`.
 
-**Shared props** (every subcomponent — `IxpCapableSubcomponentCommonProps` on `CompactFieldsForm`, `CompactTableEditor` and `DocumentViewer`; `SubcomponentCommonProps` on the Document Understanding-only `CompactBusinessRules` and `CompactDocTypeField`):
+**Shared props** (every subcomponent — `IxpCapableSubcomponentCommonProps` on `FieldsForm`, `TableEditor` and `DocumentViewer`; `SubcomponentCommonProps` on the Document Understanding-only `BusinessRulesPanel` and `DocumentTypeField`):
 
 | Prop                  | Required          | Notes                                                                                                                                                                                                                                                                                   |
 | --------------------- | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -66,7 +66,7 @@ A web app that lists DU validation tasks and opens each one in a custom five-pan
 // useReviewTasks.ts
 import { useCallback, useEffect, useState } from "react";
 import type {
-  CompactFieldsFormProps,
+  FieldsFormProps,
   SaveValidatedDataResult,
 } from "@uipath/ui-widgets-validation-station";
 import type { UiPath } from "@uipath/uipath-typescript/core";
@@ -97,7 +97,7 @@ export function useReviewTasks(sdk: UiPath) {
   );
 
   // Submit succeeded → complete the task. The widget renders NO error UI — surface it here.
-  const handleSubmit: CompactFieldsFormProps["onSubmit"] = useCallback(
+  const handleSubmit: FieldsFormProps["onSubmit"] = useCallback(
     async (_request, result?: SaveValidatedDataResult) => {
       if (!result?.success)
         return setNotification({ message: "Submit failed", severity: "error" });
@@ -113,17 +113,19 @@ export function useReviewTasks(sdk: UiPath) {
   );
 
   // Save-as-draft persists edits WITHOUT completing the task — leave the selection in place.
-  const handleSaveAsDraft: CompactFieldsFormProps["onSaveAsDraft"] =
-    useCallback((_request, result?: SaveValidatedDataResult) => {
+  const handleSaveAsDraft: FieldsFormProps["onSaveAsDraft"] = useCallback(
+    (_request, result?: SaveValidatedDataResult) => {
       setNotification(
         result?.success
           ? { message: "Draft saved", severity: "success" }
           : { message: "Failed to save draft", severity: "error" },
       );
-    }, []);
+    },
+    [],
+  );
 
   // Report-as-exception makes NO API call in the widget — the host must persist it.
-  const handleReportException: CompactFieldsFormProps["onReportException"] =
+  const handleReportException: FieldsFormProps["onReportException"] =
     useCallback(
       async (request) => {
         if (!selectedTask) return;
@@ -162,14 +164,14 @@ export function useReviewTasks(sdk: UiPath) {
 ```tsx
 // ReviewWorkspace.tsx
 import {
-  CompactBusinessRules,
-  CompactDocTypeField,
-  CompactFieldsForm,
-  CompactTableEditor,
+  BusinessRulesPanel,
+  DocumentTypeField,
+  FieldsForm,
+  TableEditor,
   DocumentViewer,
   useDuDocumentArtifacts,
   ValidationStationLanguage,
-  type CompactFieldsFormProps,
+  type FieldsFormProps,
 } from "@uipath/ui-widgets-validation-station";
 import type { UiPath } from "@uipath/uipath-typescript/core";
 import type { DuFramework } from "@uipath/uipath-typescript/document-understanding";
@@ -184,8 +186,8 @@ export function ReviewWorkspace({
 }: {
   sdk: UiPath;
   task: TaskGetResponse;
-  onSubmit: CompactFieldsFormProps["onSubmit"];
-  onSaveAsDraft: CompactFieldsFormProps["onSaveAsDraft"];
+  onSubmit: FieldsFormProps["onSubmit"];
+  onSaveAsDraft: FieldsFormProps["onSaveAsDraft"];
   onReportException: (documentId: string, reason: string) => void;
 }) {
   // The payload names the bucket folder (FolderId / FolderKey) it lives in.
@@ -222,12 +224,12 @@ export function ReviewWorkspace({
       </div>
 
       <div style={{ gridArea: "doctype" }}>
-        <CompactDocTypeField {...shared} />
+        <DocumentTypeField {...shared} />
       </div>
 
       <div style={{ gridArea: "form" }}>
         {/* hide the surfaces owned by the standalone panels below */}
-        <CompactFieldsForm
+        <FieldsForm
           {...shared}
           sdk={sdk}
           data={data}
@@ -243,11 +245,11 @@ export function ReviewWorkspace({
       </div>
 
       <div style={{ gridArea: "table" }}>
-        <CompactTableEditor {...shared} />
+        <TableEditor {...shared} />
       </div>
 
       <div style={{ gridArea: "rules" }}>
-        <CompactBusinessRules {...shared} />
+        <BusinessRulesPanel {...shared} />
       </div>
     </div>
   );
@@ -280,12 +282,12 @@ return (
 
 ## IXP documents
 
-`CompactFieldsForm`, `CompactTableEditor` and `DocumentViewer` take an IXP document — a Flow `processedDocument`, or `IxpDocumentArtifacts` — exactly as `ValidationStation` does. `CompactBusinessRules` and `CompactDocTypeField` do not: the web component evaluates business rules and document types for Document Understanding only, and their props reject `IxpDocumentArtifacts` at compile time.
+`FieldsForm`, `TableEditor` and `DocumentViewer` take an IXP document — a Flow `processedDocument`, or `IxpDocumentArtifacts` — exactly as `ValidationStation` does. `BusinessRulesPanel` and `DocumentTypeField` do not: the web component evaluates business rules and document types for Document Understanding only, and their props reject `IxpDocumentArtifacts` at compile time.
 
 ```tsx
 import {
-  CompactFieldsForm,
-  CompactTableEditor,
+  FieldsForm,
+  TableEditor,
   DocumentViewer,
   useProcessedDocumentArtifacts,
   type ProcessedDocument,
@@ -321,20 +323,20 @@ function FlowReview({
     <>
       <DocumentViewer {...shared} style={{ height: "100%" }} />
       {/* sdk + processedDocument: the form records the review on the run */}
-      <CompactFieldsForm
+      <FieldsForm
         {...shared}
         sdk={sdk}
         processedDocument={processedDocument}
         options={{ emitDtoStateChanges: true }}
         onSubmit={(request, result) => completeTask(result?.processedDocument)}
       />
-      <CompactTableEditor {...shared} />
+      <TableEditor {...shared} />
     </>
   );
 }
 ```
 
-- **Saving.** Given `sdk` + `processedDocument`, `CompactFieldsForm` records submit, draft and report-as-exception against the producing run, and passes the outcome as the callback's second argument — the same flows as `ValidationStation`; see the package README's _IXP (`ProcessedDocument`)_ section. Completing the task is still yours. With both `data` and `processedDocument`, `data` wins.
+- **Saving.** Given `sdk` + `processedDocument`, `FieldsForm` records submit, draft and report-as-exception against the producing run, and passes the outcome as the callback's second argument — the same flows as `ValidationStation`; see the package README's _IXP (`ProcessedDocument`)_ section. Completing the task is still yours. With both `data` and `processedDocument`, `data` wins.
 - **One representation per `instanceId`.** Panels sharing a store must all get the same document, so do not link a DU panel to an IXP one.
 - **Cite with `references`.** The compact fields form and table editor have no document to locate `boundingBoxes` in, so an IXP extraction whose sources cite by `boundingBoxes` alone does not load on them, and such a prediction shows no predicted values. Extractions from current IXP models cite with `references` and load fine.
 - **Events report in the document's representation.** `onExtractionResultChanged` hands back an `IXPReviewedExtraction` for an IXP document, so both panels type it as `ExtractionResult | IXPReviewedExtraction`.
@@ -343,10 +345,10 @@ function FlowReview({
 
 With one shared store, selection and edits propagate automatically — no host wiring:
 
-- Select a field in `CompactFieldsForm` → it highlights in `DocumentViewer`.
-- Click a rule in `CompactBusinessRules` → the offending field focuses in the form/viewer.
-- Select a table field → `CompactTableEditor` opens on it.
-- Change the type in `CompactDocTypeField` → the form re-extracts for the new type.
+- Select a field in `FieldsForm` → it highlights in `DocumentViewer`.
+- Click a rule in `BusinessRulesPanel` → the offending field focuses in the form/viewer.
+- Select a table field → `TableEditor` opens on it.
+- Change the type in `DocumentTypeField` → the form re-extracts for the new type.
 
 The `on*` callbacks (`onFieldValueSelected`, `onBusinessRuleClick`, `onDocumentTypeChanged`, `onTokensSelect`, …) are for the **host** to react (status bars, analytics) — they are not needed to link the panels to each other.
 
@@ -355,7 +357,7 @@ The `on*` callbacks (`onFieldValueSelected`, `onBusinessRuleClick`, `onDocumentT
 - **Do not self-fetch in each panel.** Passing `sdk`+`data` to all five triggers five bucket fetches for one document. Pre-fetch once with `useDuDocumentArtifacts` (or `useProcessedDocumentArtifacts`), pass `artifacts` down.
 - **Do not give panels different `instanceId`s** (or omit it) and then expect cross-linking. Same document → same `instanceId`.
 - **Do not leave `persistent` at `true` in a static grid.** StrictMode's dev double-mount calls `forceDestroy()` and blanks the panel. Use `persistent={false}` unless the panel is truly re-parented.
-- **Do not render duplicate surfaces.** Standalone `CompactBusinessRules`/`CompactDocTypeField` + a form that still shows its own = the field twice. Set `hideBusinessRules`/`hideDocumentTypeField`.
+- **Do not render duplicate surfaces.** Standalone `BusinessRulesPanel`/`DocumentTypeField` + a form that still shows its own = the field twice. Set `hideBusinessRules`/`hideDocumentTypeField`.
 - **Do not compose the subcomponents to rebuild the standard station.** If the layout is just "the normal Validation Station," use `ValidationStation`.
 - **Do not pass a `tasks.getAll()` row into the workspace.** Its `data` is undefined — hydrate with `tasks.getById(id, { taskType: TaskType.DocumentValidation }, folderId)` first.
 - **Do not assume any panel shows an error on failure.** Submit/draft return `{ success: false, error }` with no UI; report-exception persists nothing outside a Flow document. The host owns all feedback and the exception API call (`OrchestratorDuModule.submitExceptionReport`).

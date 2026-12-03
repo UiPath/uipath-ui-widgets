@@ -39,7 +39,7 @@ interface SubcomponentPresentationProps extends DuCommonProps {
 
 /**
  * Props common to the subcomponent wrappers that take Document Understanding
- * documents only — `CompactBusinessRules` and `CompactDocTypeField`: a data
+ * documents only — `BusinessRulesPanel` and `DocumentTypeField`: a data
  * source (see {@link DuArtifactsSource}), shared-store linking, and
  * presentation.
  */
@@ -48,7 +48,7 @@ export interface SubcomponentCommonProps
 
 /**
  * Props common to the subcomponent wrappers that take a document in either
- * representation — `CompactFieldsForm`, `CompactTableEditor` and
+ * representation — `FieldsForm`, `TableEditor` and
  * `DocumentViewer`: a data source that may be an IXP document (pre-fetched
  * `IxpDocumentArtifacts`, or `sdk` + `processedDocument` — see
  * {@link ValidationStationArtifactsSource}), shared-store linking, and
@@ -68,9 +68,9 @@ export interface SubcomponentCommandProps {
   discardChanges?: { value: boolean };
 }
 
-// ─── Compact fields form ──────────────────────────────────────────────────────
+// ─── Fields form ─────────────────────────────────────────────────────────────
 
-export interface CompactFieldsFormProps
+export interface FieldsFormProps
   extends
     IxpCapableSubcomponentCommonProps,
     SubcomponentCommandProps,
@@ -82,9 +82,9 @@ export interface CompactFieldsFormProps
   enableSaveAsDraft?: boolean;
 }
 
-// ─── Compact table editor ─────────────────────────────────────────────────────
+// ─── Table editor ────────────────────────────────────────────────────────────
 
-export interface CompactTableEditorProps
+export interface TableEditorProps
   extends
     IxpCapableSubcomponentCommonProps,
     SubcomponentCommandProps,
@@ -101,9 +101,9 @@ export interface CompactTableEditorProps
   onClosed?: () => void;
 }
 
-// ─── Compact business rules ───────────────────────────────────────────────────
+// ─── Business rules panel ────────────────────────────────────────────────────
 
-export interface CompactBusinessRulesProps
+export interface BusinessRulesPanelProps
   extends SubcomponentCommonProps, SubcomponentCommandProps, VsStateEventProps {
   options?: IValidationStationOptions;
   /** Fires when the user expands (true) / collapses (false) the panel. */
@@ -136,9 +136,9 @@ export interface DocumentViewerProps extends IxpCapableSubcomponentCommonProps {
   onPageCountChange?: (pageCount: number) => void;
 }
 
-// ─── Compact doc-type field ───────────────────────────────────────────────────
+// ─── Document-type field ─────────────────────────────────────────────────────
 
-export interface CompactDocTypeFieldProps extends SubcomponentCommonProps {
+export interface DocumentTypeFieldProps extends SubcomponentCommonProps {
   options?: IValidationStationOptions;
   onLoaded?: (loaded: boolean) => void;
   onDocumentTypeChanged?: (documentTypeId: string) => void;

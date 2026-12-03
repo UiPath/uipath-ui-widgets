@@ -78,16 +78,16 @@ export type { ValidationStationWcConfig } from "./loadValidationStationWc.js";
 export { joinDeploymentUrl } from "./urlUtil.js";
 
 // ─── Subcomponents ────────────────────────────────────────────────────────────
-export { CompactBusinessRules } from "./subcomponents/CompactBusinessRules.js";
-export { CompactDocTypeField } from "./subcomponents/CompactDocTypeField.js";
-export { CompactFieldsForm } from "./subcomponents/CompactFieldsForm.js";
-export { CompactTableEditor } from "./subcomponents/CompactTableEditor.js";
+export { BusinessRulesPanel } from "./subcomponents/BusinessRulesPanel.js";
+export { DocumentTypeField } from "./subcomponents/DocumentTypeField.js";
+export { FieldsForm } from "./subcomponents/FieldsForm.js";
+export { TableEditor } from "./subcomponents/TableEditor.js";
 export { DocumentViewer } from "./subcomponents/DocumentViewer.js";
 export type {
-  CompactBusinessRulesProps,
-  CompactDocTypeFieldProps,
-  CompactFieldsFormProps,
-  CompactTableEditorProps,
+  BusinessRulesPanelProps,
+  DocumentTypeFieldProps,
+  FieldsFormProps,
+  TableEditorProps,
   DocumentViewerProps,
   IxpCapableSubcomponentCommonProps,
   SubcomponentCommandProps,

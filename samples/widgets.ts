@@ -45,7 +45,7 @@ export const widgets: Widget[] = [
     id: "invoice-review-workspace",
     title: "Invoice Review Workspace",
     description:
-      "A custom human-in-the-loop review screen composed from the Validation Station compact subcomponents — document viewer, doc-type field, fields form, business rules, and line-items table editor — all linked by a shared instance-id so they mirror one store.",
+      "A custom human-in-the-loop review screen composed from the Validation Station subcomponents — document viewer, doc-type field, fields form, business rules, and line-items table editor — all linked by a shared instance-id so they mirror one store.",
   },
   {
     id: "multi-file-upload",

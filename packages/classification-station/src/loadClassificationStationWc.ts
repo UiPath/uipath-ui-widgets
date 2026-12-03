@@ -88,6 +88,25 @@ export function configureClassificationStationWc(
 export const CLASSIFICATION_STATION_TAG =
   "ui-du-classification-station-standalone-wc-element";
 
+/** The station's classification half: groups, pages and save actions. */
+export const CLASSIFICATION_FORM_TAG =
+  "ui-du-classification-form-standalone-wc-element";
+
+/** The station's document-viewer half. It never saves. */
+export const CLASSIFICATION_DOCUMENT_VIEWER_TAG =
+  "ui-du-classification-document-viewer-standalone-wc-element";
+
+/**
+ * Every standalone element {@link configureClassificationStationWc} registers.
+ * Each has a `-persistent-element` sibling (see {@link convertToPersistentTag})
+ * that survives portal detachment via `forceDestroy()`.
+ */
+export const CS_WC_TAGS = {
+  classificationStation: CLASSIFICATION_STATION_TAG,
+  classificationForm: CLASSIFICATION_FORM_TAG,
+  classificationDocumentViewer: CLASSIFICATION_DOCUMENT_VIEWER_TAG,
+} as const;
+
 /** Maps a base element tag to its persistent (`forceDestroy()`-capable) variant. */
 export function convertToPersistentTag(tag: string): string {
   return tag.replace(/-element$/, "-persistent-element");
