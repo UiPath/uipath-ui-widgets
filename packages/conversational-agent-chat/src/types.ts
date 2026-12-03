@@ -26,6 +26,15 @@ export type Locale =
   | "zh-TW"
   | "keys";
 
+// Apollo chat themes. "future-*" are Studio Web's Modern UI themes.
+export type Theme =
+  | "light"
+  | "dark"
+  | "light-hc"
+  | "dark-hc"
+  | "future-light"
+  | "future-dark";
+
 export interface OverrideLabels {
   title?: string;
   footerDisclaimer?: string;
@@ -88,7 +97,7 @@ export interface ConversationalAgentChatProps {
    */
   externalUserId?: string;
   locale?: Locale;
-  theme?: "light" | "dark" | "light-hc" | "dark-hc";
+  theme?: Theme;
   mode?: AutopilotChatMode;
   /**
    * Apollo chat renderer. Defaults to "material"; "wind" is being evaluated.
@@ -174,7 +183,7 @@ export interface AgentSummary {
 export interface ConversationalAgentPickerChatProps {
   sdk: UiPath;
   locale?: Locale;
-  theme?: "light" | "dark" | "light-hc" | "dark-hc";
+  theme?: Theme;
   readOnly?: boolean;
   overrideLabels?: OverrideLabels;
   onAgentSelected?: (agent: AgentSummary) => void;

@@ -205,7 +205,14 @@ function App() {
     theme: {
       description: "Visual theme for the chat UI",
       control: "select",
-      options: ["light", "dark", "light-hc", "dark-hc"],
+      options: [
+        "light",
+        "dark",
+        "light-hc",
+        "dark-hc",
+        "future-light",
+        "future-dark",
+      ],
     },
     readOnly: {
       description: "When true, disables user input in the chat view",
