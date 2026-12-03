@@ -1,0 +1,1 @@
+import"./chunk-D0wQo0gH.js";var n=`Norfolk Island`;var r=[{regionCode:`00`,regionName:``,city:`Kingston`,aliases:``}];var a={countryName:n,records:r};export{n as countryName,a as default,r as records};

@@ -7,10 +7,10 @@
  *   <ui-du-document-viewer-wc-persistent-element>
  *
  * The element is the document viewer Validation Station and Classification Station share, with no
- * station behind it. It makes no HTTP calls and keeps no extraction or classification state: the
- * host assigns the document as JS properties, and links the viewer to its other elements through
- * DU content references — `highlightReference`, `passiveReferences` and `outlineReference` in,
- * `referenceSelect` out.
+ * station behind it. It calls no service of its own, fetching only a `document` URL the host gives
+ * it, and keeps no extraction or classification state: the host assigns the document as JS
+ * properties, and links the viewer to its other elements through DU content references —
+ * `highlightReference`, `passiveReferences` and `outlineReference` in, `referenceSelect` out.
  */
 
 import type {
@@ -20,6 +20,22 @@ import type {
 
 /** Theme id accepted by the `theme` input. `future-light` and `future-dark` are the Apollo Modern themes. */
 export type WcTheme = 'light' | 'dark' | 'light-hc' | 'dark-hc' | 'future-light' | 'future-dark';
+
+// ─── Document ─────────────────────────────────────────────────────────────────
+
+/** A `document` URL that needs a bearer token to download. */
+export interface DocumentViewerUrl {
+    /** A `blob:` or http(s) URL; a data URL needs no token. */
+    url: string;
+    /**
+     * Bearer token sent as `Authorization: Bearer <authToken>` when the viewer downloads `url`,
+     * for display and for "Download document".
+     */
+    authToken?: string;
+}
+
+/** What `document` accepts: a URL, a URL with its token, a PDF's bytes, or a `Blob` (a PDF or an image). */
+export type DocumentViewerSource = string | DocumentViewerUrl | ArrayBuffer | Uint8Array | Blob;
 
 // ─── Options ──────────────────────────────────────────────────────────────────
 
@@ -41,10 +57,21 @@ export interface DocumentViewerFloatingButtonsOptions {
     hideSwitchPanelSidesButton?: boolean;
     /** Hide the keyboard-shortcuts button. */
     hideKeyboardShortcutsButton?: boolean;
-    /** Hide the in-document search button. */
+    /** Hide the in-document search button. Always hidden while `dom` is unset. */
     hideSearch?: boolean;
     /** Hide the menu entry that shows or hides the `passiveReferences` highlight. */
     hideExtractedTokensToggle?: boolean;
+    /** Hide the zoom-in, zoom-out and reset-zoom buttons, and turn off their keyboard shortcuts. */
+    hideZoom?: boolean;
+    /** Hide the rotate-page button, and turn off its keyboard shortcut. */
+    hideRotate?: boolean;
+    /** Hide the page navigator. */
+    hidePageNavigation?: boolean;
+    /**
+     * Show a "Download document" menu entry that saves the `document` the element was given.
+     * Hidden while `document` is unset. @default false
+     */
+    showDownloadButton?: boolean;
 }
 
 /**
@@ -96,6 +123,14 @@ export interface GoToPageResult {
     pageNumber: number;
 }
 
+// ─── Load error ───────────────────────────────────────────────────────────────
+
+/** Why the viewer could not load its `document`, as `loadError` emits it. */
+export interface DocumentViewerLoadError {
+    /** The failure, such as `HTTP 404` for a download or the PDF reader's message; not for display. */
+    message: string;
+}
+
 // ─── Selection ────────────────────────────────────────────────────────────────
 
 /** What the user selected in the viewer, as `referenceSelect` emits it. */
@@ -131,6 +166,19 @@ export interface IDocumentViewerWcEventMap {
      * element does not move itself; the host decides.
      */
     switchPanelSides: void;
+    /**
+     * Fires when the user's "Download document" menu action (`floatingButtonsOptions.showDownloadButton`)
+     * could not save a copy of `document`. Unrelated to loading `document` for display. The element
+     * shows no message; the host decides.
+     */
+    saveDocumentFailed: void;
+    /**
+     * Fires when `document` could not be loaded for display: its download failed, or it is not a
+     * file the viewer can read. Fires on every failed load, Retry included. The element shows the
+     * error with a Retry button itself. An image that cannot be decoded is not a load error: its
+     * page shows an error of its own, as a PDF page that fails to render does.
+     */
+    loadError: DocumentViewerLoadError;
 }
 
 // ─── Element interfaces ───────────────────────────────────────────────────────
@@ -153,11 +201,24 @@ export interface IDocumentViewerWcElement extends HTMLElement {
 
     // ── Content inputs ────────────────────────────────────────────────────────
 
-    /** The digitized document. Required in every view mode: nothing renders without it. */
+    /**
+     * The digitized document. Required, except when `document` is a PDF: that renders without it,
+     * with no words to select or search and no text view.
+     */
     dom: DocumentEntity | undefined;
-    /** The original document as a base64 data URL. Enables the page view. */
-    document: string | undefined;
-    /** The document text. Enables the text view; with `document` too, the viewer can switch. */
+    /**
+     * The original document. Enables the page view. One of:
+     * - a URL: a data URL, a `blob:` URL, or an http(s) URL;
+     * - `{ url, authToken }`: a URL the viewer downloads with a bearer token;
+     * - a PDF's bytes, as an `ArrayBuffer` or a `Uint8Array` (the element keeps a copy);
+     * - a `Blob` or `File`: a PDF, or an image when its `type` starts with `image/`.
+     *
+     * A `blob:` or http(s) URL is downloaded once, in full, and read as the type its response names
+     * (an image for `image/*`, a PDF otherwise), so a URL needs no file extension. Without `dom`,
+     * only a PDF renders.
+     */
+    document: DocumentViewerSource | undefined;
+    /** The document text. Enables the text view, which needs `dom`; with `document` too, the viewer can switch. */
     text: string | undefined;
 
     // ── Command inputs ────────────────────────────────────────────────────────
@@ -219,8 +280,9 @@ export interface IPersistentDocumentViewerWcElement extends IDocumentViewerWcEle
 /**
  * Props for `<ui-du-document-viewer-wc-element>` in React JSX.
  *
- * React 18 sets JSX props as attributes, so assign the object inputs (`dom`, `options`,
- * `highlightReference`, `passiveReferences`, `outlineReference`, `goToPage`) through a `ref` there. React 19 sets them as properties.
+ * React 18 sets JSX props as attributes, so assign the object inputs (`dom`, `options`, a non-string
+ * `document`, `highlightReference`, `passiveReferences`, `outlineReference`, `goToPage`) through a
+ * `ref` there. React 19 sets them as properties.
  */
 export interface IDocumentViewerWcJsxProps {
     id?: string;
@@ -239,7 +301,7 @@ export interface IDocumentViewerWcJsxProps {
     language?: string;
     options?: DocumentViewerOptions;
     dom?: DocumentEntity;
-    document?: string;
+    document?: DocumentViewerSource;
     text?: string;
     highlightReference?: ResultsContentReference | null;
     passiveReferences?: readonly ResultsContentReference[] | null;

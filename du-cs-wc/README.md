@@ -30,8 +30,12 @@ Learn more in the [UiPath Document Understanding docs](https://docs.uipath.com/a
   - [1. Register the custom elements](#1-register-the-custom-elements)
   - [2. Mount the element](#2-mount-the-element)
   - [3. Wire up data and event handlers](#3-wire-up-data-and-event-handlers)
+  - [Supplying an IXP classification](#supplying-an-ixp-classification)
   - [`dirty` vs `hasChanges`](#dirty-vs-haschanges)
   - [Updating the data inputs after mount](#updating-the-data-inputs-after-mount)
+  - [Commands — save and discard from the host](#commands--save-and-discard-from-the-host)
+- [Split layout — classification form + document viewer](#split-layout--classification-form--document-viewer)
+- [Options](#options)
 - [Customization options](#customization-options)
 - [Document viewer options](#document-viewer-options)
 - [React](#react)
@@ -112,7 +116,7 @@ import type {
     SplitClassifications,
 } from '@uipath/du-classification-station-wc';
 
-const el = document.querySelector<IClassificationStationStandaloneWcElement>('#cs')!;
+const el = document.querySelector<IClassificationStationStandaloneWcElement<'du'>>('#cs')!;
 
 // Data inputs (object inputs must be JS properties, not HTML attributes).
 el.dom                   = await fetchDocumentObjectModel();
@@ -127,7 +131,7 @@ el.language          = 'en';
 el.enableSaveAsDraft = true;
 
 // User pressed Save — call YOUR backend. The element never does.
-el.addEventListener('saveClassificationRequest', (e: CustomEvent<ICsSaveClassificationRequest>) => {
+el.addEventListener('saveClassificationRequest', (e: CustomEvent<ICsSaveClassificationRequest<'du'>>) => {
     submitClassification(e.detail.documentId, e.detail.classification);
 });
 
@@ -152,10 +156,54 @@ Three things are easy to get wrong:
 
 - **Assign `documentId` last**, as above — see the comment in the snippet.
 - **`docTypes` is the document-type array, not the taxonomy.** Pass
-  `taxonomy.DocumentTypes`.
+  `taxonomy.DocumentTypes`. Only an IXP taxonomy is passed whole — see
+  [Supplying an IXP classification](#supplying-an-ixp-classification).
 - **`classificationResults: null` is meaningful** — it loads an unclassified
   document, and is *not* the same as leaving the input unset, which keeps the
   element waiting for data.
+
+### Supplying an IXP classification
+
+The standalone station and the classification form element also accept a
+classification in the IXP representation: `docTypes` as an
+`IXPClassificationTaxonomy` (the JSON Schema of the result's `output`, whose
+`documentTypeName` options are the document types, each name doubling as the
+type's id) and `classificationResults` as an `IXPClassificationResult`. The
+form of `docTypes` decides the representation, and `classificationResults`
+must be in the same one, or the load fails. A malformed taxonomy fails the
+load too.
+
+```ts
+el.docTypes              = await fetchIxpClassificationSchema();  // the whole schema, not an array
+el.classificationResults = await fetchIxpClassification();
+```
+
+An `IXPClassificationResult` lists the documents of the file, in page order,
+as `output.segments`: each a `documentTypeName` and a compressed 1-based
+`pageRange` (`'1-3,5'`). Its `attribution` map, keyed by JSON Pointer
+(`'/segments/0/documentTypeName'`), carries each segment's `confidence`; a
+segment without an entry loads with confidence 0. A page range that names no
+page, or two segments that claim the same page, fail the load.
+
+The not-classified document type is off for an IXP document, whatever
+`options` says, so a submit needs every group typed. Saves come back in the
+IXP representation: `saveClassificationRequest`'s `classification` is an
+`IXPClassificationResult` with every segment at confidence 1, and
+`automaticClassificationResults` is `null`. A draft keeps each segment's
+confidence (the loaded one, or 1 once edited) and saves a group with no
+document type as `unused_group`. Declare the representation on the element's
+type to narrow every input and emitted payload together:
+
+```ts
+const el = document.querySelector('#cs') as IClassificationStationStandaloneWcElement<'ixp'>;
+el.addEventListener('saveClassificationRequest', (e) => submit(e.detail.classification.output));
+```
+
+A host that supplies only UiPath data declares `<'du'>` the same way, as the
+other examples in this README do. Without a type argument the element accepts
+and emits either representation, so a save's `classification` is
+`IClassifierResultDTO | IXPClassificationResult` and needs narrowing on
+`output` before it is read.
 
 ### `dirty` vs `hasChanges`
 
@@ -191,6 +239,148 @@ the WC's own event handlers, so you are not destroying the element from
 inside its own event dispatch. Either route loses unsaved edits, so save
 first if they matter.
 
+### Commands — save and discard from the host
+
+A host with its own buttons drives the station through two command inputs,
+as with `@uipath/du-validation-station-wc`. Each is an object compared by
+reference, so **assign a new object for every command**.
+
+- **`save`** (`ICsSaveCommand`) saves exactly as **Submit** does: the form is
+  validated, then `saveClassificationRequest` fires. `{ validate: false }`
+  saves a draft instead (`saveClassificationAsDraftRequest`). Every `save` is
+  answered by a `saveResult` event (`ICsSaveResult`): `{ success: true }` once
+  the save settles, or `{ success: false, error }` when it was refused
+  (readonly, a save already in progress, an invalid form) or failed.
+- **`discardChanges`** (`ICsDiscardChangesCommand`) with `{ value: true }`
+  discards every unsaved change, behind the same confirmation dialog as
+  **Discard**.
+
+Hiding the station's own buttons with `options.hideSubmitButton` /
+`hideDiscardButton` does not turn the commands off. Wait for the `loaded`
+event before sending one: it fires once per document, when the classification
+has loaded (in the full station, once the document viewer is ready too).
+
+```ts
+el.addEventListener('saveResult', (e: CustomEvent<ICsSaveResult>) => {
+    if (!e.detail.success) {
+        showError(e.detail.error);
+    }
+});
+el.save = { validate: true };
+```
+
+<div align="right">
+
+[↑ Back to top](#uipath-document-understanding--classification-station-web-component)
+
+</div>
+
+## Split layout — classification form + document viewer
+
+When your page lays out the classification panel and the document itself, use the
+station's two halves as separate elements instead of the full station:
+
+| Element | Shows |
+| --- | --- |
+| `<ui-du-classification-form-standalone-wc-element>` | the page groups, their document types and the save actions |
+| `<ui-du-classification-document-viewer-standalone-wc-element>` | the document, with its page thumbnails, selection and search |
+
+Give both the same `instance-id` **attribute before they connect**, and they behave as one
+station: selecting a group or a page scrolls the viewer, a group's reference highlights in
+the viewer, words selected in the viewer can become a group's reference, pages moved in the
+form reorder the viewer, and the viewer's thumbnails show in the form.
+
+```ts
+import type {
+    IClassificationFormStandaloneWcElement,
+    IClassificationDocumentViewerStandaloneWcElement,
+} from '@uipath/du-classification-station-wc';
+
+const form = document.createElement('ui-du-classification-form-standalone-wc-element') as IClassificationFormStandaloneWcElement<'du'>;
+const viewer = document.createElement('ui-du-classification-document-viewer-standalone-wc-element') as IClassificationDocumentViewerStandaloneWcElement;
+form.setAttribute('instance-id', 'doc-123');
+viewer.setAttribute('instance-id', 'doc-123');
+
+form.dom = dom;
+form.docTypes = taxonomy.DocumentTypes;
+form.classificationResults = classificationResults;
+form.customizationInfo = customizationInfo;
+viewer.dom = dom;
+viewer.text = text;
+viewer.original = original;
+
+form.addEventListener('saveClassificationRequest', e => save(e.detail));
+
+leftPane.appendChild(form);
+rightPane.appendChild(viewer);
+form.documentId = 'doc-123';
+viewer.documentId = 'doc-123';
+```
+
+- **The form takes the classification data and emits every event of the standalone
+  station**, save requests included. The viewer never saves; it emits `ready`,
+  `currentPageChange` and `pageCountChange`.
+- **Each element applies its own `customizationInfo`**, as the Validation Station
+  elements do, so give a linked pair the same one. With `EnablePageReordering` on, a linked
+  viewer waits for the form's page order before showing pages.
+- **Connect the viewer first**, or both in one synchronous block. Each keeps its own state
+  and they stay in sync by reacting to the same events, so nothing is replayed: the form
+  loads as soon as it connects and sends its page order once, and a viewer connected after
+  that never finishes loading. A viewer connected first simply waits for the form.
+  `instance-id` is read once, at creation.
+- **Remount with a fresh `instance-id`.** A removed element is torn down only shortly after
+  it disconnects and answers its id until then, so a new pair mounted with the same id right
+  away can receive the old pair's data.
+- **Keyboard shortcuts work where the focus is.** The form's shortcuts (next group, split,
+  save, …) answer keys pressed inside the form, the viewer's (zoom, rotate, `?`) keys pressed
+  inside the viewer. The same holds for several stations on one page: each answers only its own.
+- Either element works alone: the form shows each page as a blank page tile instead of a thumbnail, and
+  the viewer uses its own `customizationInfo` and shows pages in document order.
+- Both have persistent variants (`…-persistent-element`) with `forceDestroy()`.
+
+Full contracts: `IClassificationFormStandaloneWcElement`,
+`IClassificationDocumentViewerStandaloneWcElement` and their event maps in `types.d.ts`.
+
+<div align="right">
+
+[↑ Back to top](#uipath-document-understanding--classification-station-web-component)
+
+</div>
+
+## Options
+
+`options` (typed `IClassificationStationOptions`) is one JS property that holds
+the element's display and behaviour settings. Every key is optional; unset, the
+element keeps its default. Assign a new object to change it. All four elements
+take it — the cloud and standalone stations, the classification form and the
+document viewer — and each ignores the keys that do not apply to it.
+
+| Key | Applies to | Effect |
+|---|---|---|
+| `hideSubmitButton` | stations, form | Hides the Submit button and turns off its keyboard shortcut. |
+| `hideDiscardButton` | stations, form | Hides the Discard button and turns off its keyboard shortcut. |
+| `hideReportAsExceptionButton` | stations, form | Hides the Report as exception button and turns off its keyboard shortcut. |
+| `classificationSectionPosition` | stations | `'left'` (default) or `'right'`: the side the classification area starts on. A side the user switched to wins, while user preferences are on. |
+| `enableUserPreferences` | stations | `false` stops reading and saving the panel side, the panel width and the keyboard-shortcuts toggle in browser storage. Default `true`. |
+| `userPreferencesKeySuffix` | stations | Appended to every preference storage key, so separate hosts keep separate preferences. |
+| `defaultClassificationAreaPercentage` | stations | Starting width of the classification area, as a percentage of the component, kept within 30-80%. Wins over `defaultClassificationAreaWidth`; a width the user dragged wins over both. |
+| `defaultClassificationAreaWidth` | stations | Starting width in pixels, kept within 30-80% of the component. |
+| `documentViewerOptions` | stations, viewer | The document viewer's configuration — see [Document viewer options](#document-viewer-options). |
+| `enableTokenFeatures` | all | `false` turns off the features that need words selected in the document. Default `true`. |
+| `disableShortcutsPanel` | stations, viewer | Hides the keyboard-shortcuts entry in the document viewer. |
+| `allowNotClassifiedGroups` | stations, form | `false`: the not-classified document type cannot be picked for a group. Default `true`. |
+| `supportNotClassifiedGroups` | stations, form | Renders a dedicated "not classified" group for unassigned pages. |
+| `showCreateNewDocTypeOption` | stations, form | Offers "Create new document type" in the type picker; the element only emits `createNewDocType`. |
+| `customNotClassifiedLabel` | stations, form | Overrides the label of the not-classified document type. |
+
+```ts
+el.options = {
+    hideReportAsExceptionButton: true,
+    classificationSectionPosition: 'right',
+    defaultClassificationAreaPercentage: 40,
+};
+```
+
 <div align="right">
 
 [↑ Back to top](#uipath-document-understanding--classification-station-web-component)
@@ -223,7 +413,7 @@ el.customizationInfo = {
 
 ## Document viewer options
 
-`documentViewerOptions` (typed `DocumentViewerOptions`) configures the
+`options.documentViewerOptions` (typed `DocumentViewerOptions`) configures the
 embedded document viewer. It is the same object the Validation Station
 elements take as `options.documentViewerOptions` and
 [`@uipath/du-document-viewer-wc`](https://www.npmjs.com/package/@uipath/du-document-viewer-wc)
@@ -233,19 +423,27 @@ optional; unset, the viewer is unchanged. Assign a new object to change it.
 | Option | Effect |
 |---|---|
 | `floatingButtonsOptions.hideTextView` | Hides the image/text view toggle. It is always hidden while `EnablePageReordering` is on. |
-| `floatingButtonsOptions.hideInteractionTypeButton` | Hides the "Selection mode" button. It is always hidden when `enableTokenFeatures` is `false`. |
-| `floatingButtonsOptions.hideSearch` | Hides the in-document search. It is always hidden when `enableTokenFeatures` is `false`. |
+| `floatingButtonsOptions.hideInteractionTypeButton` | Hides the "Selection mode" button. It is always hidden when `options.enableTokenFeatures` is `false`. |
+| `floatingButtonsOptions.hideSearch` | Hides the in-document search. It is always hidden when `options.enableTokenFeatures` is `false`. |
 | `floatingButtonsOptions.defaultInteractionType` | The selection mode the viewer starts in: `'Tokens'` (default), `'Area'`, `'UserChoice'` or `'Text'`. The user can still switch. |
 | `floatingButtonsOptions.hideSwitchPanelSidesButton` | Removes "Switch panel sides" from the viewer's menu. |
-| `floatingButtonsOptions.hideKeyboardShortcutsButton` | Removes "Show available keyboard shortcuts" from the viewer's menu. The `?` shortcut still opens the dialog; `disableShortcutsPanel` or `DisableKeyboardShortcuts` turn it off. |
+| `floatingButtonsOptions.hideKeyboardShortcutsButton` | Removes "Show available keyboard shortcuts" from the viewer's menu. The `?` shortcut still opens the dialog; `options.disableShortcutsPanel` or `DisableKeyboardShortcuts` turn it off. |
+| `floatingButtonsOptions.showDownloadButton` | Adds "Download document" to the viewer's menu, which saves the original file the viewer was given. Off by default. |
+| `floatingButtonsOptions.hideExtractedTokensToggle` | Removes the menu entry that shows or hides the extracted tokens, and turns off its keyboard shortcut. |
+| `floatingButtonsOptions.hideLanguageSelect` | Hides the language dropdown. |
+| `floatingButtonsOptions.hideZoom` | Hides the zoom-in, zoom-out and reset-zoom buttons, and turns off their keyboard shortcuts. Ctrl + mouse wheel still zooms. |
+| `floatingButtonsOptions.hideRotate` | Hides the rotate-page button, and turns off its keyboard shortcut. Pages still auto-rotate per `autoRotationThreshold`. |
+| `floatingButtonsOptions.hidePageNavigation` | Hides the page navigator. The user can still scroll through the pages. |
 | `autoRotationThreshold` | Rotates a page automatically when more than this share of its sections, in (0, 1], is detected as rotated. Default `0.7`. |
 | `disableSelection` | Turns word and area selection off, and hides the "Selection mode" button. The reviewer can then no longer pick a group's reference from the document. |
 
 With both menu entries removed, the menu button is hidden too.
 
 ```ts
-el.documentViewerOptions = {
-    floatingButtonsOptions: { hideSwitchPanelSidesButton: true, defaultInteractionType: 'Area' },
+el.options = {
+    documentViewerOptions: {
+        floatingButtonsOptions: { hideSwitchPanelSidesButton: true, defaultInteractionType: 'Area' },
+    },
 };
 ```
 
@@ -291,9 +489,9 @@ export function ClassificationStation(props: {
     original: string;
     docTypes: DocumentTypeEntity[];
     classificationResults: IClassifierResultDTO | null;
-    onSave: (req: ICsSaveClassificationRequest) => void;
+    onSave: (req: ICsSaveClassificationRequest<'du'>) => void;
 }) {
-    const ref = useRef<IClassificationStationStandaloneWcElement | null>(null);
+    const ref = useRef<IClassificationStationStandaloneWcElement<'du'> | null>(null);
 
     useEffect(() => {
         const el = ref.current;
@@ -305,7 +503,7 @@ export function ClassificationStation(props: {
         el.classificationResults = props.classificationResults;
         el.documentId            = props.documentId;
 
-        const handler = (e: CustomEvent<ICsSaveClassificationRequest>) => props.onSave(e.detail);
+        const handler = (e: CustomEvent<ICsSaveClassificationRequest<'du'>>) => props.onSave(e.detail);
         el.addEventListener('saveClassificationRequest', handler);
         return () => el.removeEventListener('saveClassificationRequest', handler);
     }, [props]);

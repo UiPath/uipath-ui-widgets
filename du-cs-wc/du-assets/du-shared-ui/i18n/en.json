@@ -72,6 +72,8 @@
   "PDF_SEARCH_BOX_MOVE_TO_PREVIOUS": "Move to previous search result",
   "PDF_VIEWER_CLEAR_ANCHOR_SELECTION": "Clear anchors",
   "PDF_VIEWER_CLEAR_ANCHOR_SELECTION_TOOLTIP": "Clear target and anchors",
+  "PDF_VIEWER_DOWNLOAD_DOCUMENT": "Download document",
+  "PDF_VIEWER_DOWNLOAD_DOCUMENT_FAILED": "The document could not be downloaded.",
   "PDF_VIEWER_SEARCH_TOOLTIP": "Perform a text search in the document",
   "TAXO_ADD_REPORT_AS_EXCEPTION_REASON_ERROR": "Error adding a new reason",
   "TAXO_BUSINESS_CRITICALITY_MUST": "Must",

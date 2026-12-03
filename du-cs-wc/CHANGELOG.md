@@ -7,6 +7,144 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.0.0-rc.3] - 2026-11-27
+
+Third release candidate for `1.0.0`. Element tags and events from
+`1.0.0-rc.2` are unchanged. Two changes break existing code: the standalone
+station's display and behaviour properties, with their attributes, move to
+the new `options` input, and TypeScript code that reads a save request's
+`classification` needs the `'du'` type argument. Read **Removed** and
+**Changed** before upgrading. Keyboard shortcuts now act only in the element
+they are pressed in, and the document viewer's floating controls are
+smaller. Everything added is opt-in.
+
+> 🚀 This is a **release candidate**. Please report any issues before the
+> stable release.
+
+### Added
+
+- `documentViewerOptions.floatingButtonsOptions.hideZoom`, `hideRotate` and
+  `hidePageNavigation` hide the document viewer's zoom buttons, its
+  rotate-page button and its page navigator. `hideZoom` and `hideRotate` also
+  turn off the matching keyboard shortcuts.
+- `hideExtractedTokensToggle` and `hideLanguageSelect`, which the standalone
+  element already honored, are part of the published types.
+- `documentViewerOptions.floatingButtonsOptions.showDownloadButton` on the
+  standalone element adds a "Download document" entry to the document viewer's
+  menu, which saves the original file the viewer was given. Off by default.
+- The station's two halves as their own elements, for a layout of your own:
+  - `<ui-du-classification-form-standalone-wc-element>` — the classified
+    groups, their pages and the save actions. It takes the classification
+    data and emits the standalone element's events, the three save requests
+    included.
+  - `<ui-du-classification-document-viewer-standalone-wc-element>` — the
+    document viewer. It takes `dom` / `text` / `original` and emits `ready`,
+    `currentPageChange` and `pageCountChange`; it never saves.
+
+  Give both the same `instance-id` attribute, set before either connects, and
+  connect the viewer no later than the form; they then work as one station:
+  selecting a group or a page scrolls the viewer, words selected in the viewer
+  can become a group's reference, and the thumbnails the viewer renders show
+  in the form. Each has a
+  `…-persistent-element` variant with `forceDestroy()`.
+- `options` (`IClassificationStationOptions`) on every element: one object for
+  the display and behaviour settings. New with it: `hideSubmitButton`,
+  `hideDiscardButton` and `hideReportAsExceptionButton` (each also turns off
+  the button's shortcut), `classificationSectionPosition`,
+  `enableUserPreferences` / `userPreferencesKeySuffix`, and
+  `defaultClassificationAreaPercentage` / `defaultClassificationAreaWidth`. The
+  width the user drags the classification area to is now remembered.
+- Commands, as `@uipath/du-validation-station-wc` has them, on the cloud
+  element, the standalone station and the classification form element:
+  - `save` (`ICsSaveCommand`) saves as **Submit** does, or as a draft with
+    `{ validate: false }`, and is answered by a new `saveResult` event
+    (`ICsSaveResult`: `success`, plus an `error` when the save was refused or
+    failed);
+  - `discardChanges` (`ICsDiscardChangesCommand`) discards with `{ value: true }`,
+    behind the same confirmation dialog as **Discard**.
+
+  Assign a new object for every command.
+- A `loaded` event on every element, once per document: the classification
+  has loaded (in the full station, the document viewer is ready too); on the
+  document viewer element, the document has loaded, before `ready`.
+- The standalone station and the classification form element accept a
+  classification in the IXP representation: `docTypes` as an
+  `IXPClassificationTaxonomy` (the JSON Schema of the segments, whose
+  `documentTypeName` options are the document types) and
+  `classificationResults` as an `IXPClassificationResult` (`output.segments`,
+  each a `documentTypeName` and a `pageRange`, plus an `attribution` map keyed
+  by JSON Pointer). Their save requests then carry an
+  `IXPClassificationResult`, and `automaticClassificationResults` is `null`.
+  For an IXP document the not-classified document type is off, so a submit
+  needs every group typed. A result in the other representation, or a
+  malformed taxonomy, fails the load. The element, event-map and save-request
+  types take the representation parameter —
+  `IClassificationStationStandaloneWcElement<'ixp'>`; see **Changed** for what
+  that means for existing TypeScript code.
+- `processedDocument` on the cloud element
+  (`<ui-du-classification-station-wc-element>`): the data contract a Flow
+  Classify node emits, as an alternative to `contentValidationData`. If both
+  are set, `contentValidationData` wins. Its taxonomy and classification are
+  read from the payload, and the document, DOM and text from the run that
+  produced it. Such a document also fires `actionCenterTaskCompleteWithResult`
+  (`{ taskId, processedDocument }`) and
+  `actionCenterTaskReportAsExceptionWithReason` (`{ taskId, reason }`)
+  alongside the existing task events. Complete the task with
+  `processedDocument` as its `data`, verbatim.
+
+### Changed
+
+- **Breaking (types only):** the element, event-map, JSX-props and
+  save-request types take the representation parameter and default to both
+  representations, so without an argument a save request's `classification`
+  is `IClassifierResultDTO | IXPClassificationResult`. Code that reads it as
+  an `IClassifierResultDTO` no longer type-checks: pass `'du'`, as in
+  `IClassificationStationStandaloneWcElement<'du'>` or
+  `ICsSaveClassificationRequest<'du'>`, or narrow on `output`, which only the
+  IXP result has. Nothing changes at run time for UiPath data.
+- A page whose thumbnail is not rendered yet shows as a blank page tile
+  instead of an empty image, and stays selectable by click and keyboard. The
+  classification form element shows these tiles for good when no viewer is
+  linked to it.
+- Keyboard shortcuts act only in the element they are pressed in. Several
+  stations on one page, or a linked classification form and document viewer,
+  each answer the keys pressed inside them: the form's shortcuts need focus in
+  the form, the viewer's in the viewer. A key pressed outside every element,
+  on the page body, no longer reaches a station.
+- The document viewer's floating controls (its buttons, search box and
+  language select) are 32 px tall instead of 48 px, so they cover less of the
+  document, and a click on the edge of one button no longer lands on its
+  neighbour.
+- The bundle is smaller: pdf.js, which the element loads at run time from its
+  static assets, is no longer also bundled into it, and neither are the
+  sign-in and animation libraries it did not use.
+
+### Removed
+
+- **Breaking:** the `enableTokenFeatures`, `allowNotClassifiedGroups`,
+  `supportNotClassifiedGroups`, `disableShortcutsPanel`,
+  `showCreateNewDocTypeOption`, `customNotClassifiedLabel` and
+  `documentViewerOptions` properties of the standalone station element, and
+  the ones of them the classification form and document viewer elements had,
+  together with their kebab-case attributes. Set the same keys on `options`:
+  `element.options = { enableTokenFeatures: false, documentViewerOptions: { … } }`.
+
+### Fixed
+
+- When pdf.js cannot be loaded (a 404, a Content Security Policy block or a
+  network error), the document viewer shows its load error with a *Retry*
+  button instead of loading forever, and *Retry* tries again. A host page's
+  own `window.pdfjsLib` is handed back as soon as pdf.js has loaded, instead
+  of when the last element on the page is destroyed.
+- Screen readers announce the separator between the classification area and
+  the document as "Resize classification and document panels", with its
+  position in percent and an arrow-key hint, where they read a width in pixels
+  with no name.
+- Text that is not translated into the selected language yet shows in English,
+  where some of it showed its translation key.
+- `pdfSettings.wasmFullUrl` and `wasmRelativeUrl` reach the document viewer,
+  which ignored them.
+
 ## [1.0.0-rc.2] - 2026-11-11
 
 Second release candidate for `1.0.0`. Element tags, JS properties and events

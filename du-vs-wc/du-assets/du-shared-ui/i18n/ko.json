@@ -72,6 +72,8 @@
   "PDF_SEARCH_BOX_MOVE_TO_PREVIOUS" : "이전 검색 결과로 이동",
   "PDF_VIEWER_CLEAR_ANCHOR_SELECTION" : "앵커 지우기",
   "PDF_VIEWER_CLEAR_ANCHOR_SELECTION_TOOLTIP" : "대상 및 앵커 지우기",
+  "PDF_VIEWER_DOWNLOAD_DOCUMENT" : "Download Document",
+  "PDF_VIEWER_DOWNLOAD_DOCUMENT_FAILED" : "문서를 다운로드할 수 없습니다.",
   "PDF_VIEWER_SEARCH_TOOLTIP" : "문서에서 텍스트 검색 수행",
   "TAXO_ADD_REPORT_AS_EXCEPTION_REASON_ERROR" : "새 이유를 추가하는 중 오류가 발생했습니다",
   "TAXO_BUSINESS_CRITICALITY_MUST" : "Must",

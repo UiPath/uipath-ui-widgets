@@ -17,14 +17,15 @@ Classification Station, as an element of its own. It renders a digitized documen
 search it, zoom, rotate pages and select words or areas, highlights a content reference, and reports
 the user's selection as a content reference — the same shape an extracted value's `Reference` has.
 
-It holds no extraction or classification data and makes no HTTP calls. Use it on its own as a
-document preview, or next to other elements, such as the compact fields form of
+It holds no extraction or classification data and calls no service of its own: it fetches only a `document` URL the host gives it. Use it on its own as a
+document preview, or next to other elements, such as the fields form of
 [`@uipath/du-validation-station-wc`](https://www.npmjs.com/package/@uipath/du-validation-station-wc),
 and wire them together in your host.
 
-It supersedes the deprecated `<ui-du-document-viewer-standalone-wc-element>` of
-`@uipath/du-validation-station-wc`. Keep that one only while it must link to another element of
-that package through `instance-id`, which this element cannot do yet.
+`@uipath/du-validation-station-wc` has a viewer of its own,
+`<ui-du-document-viewer-standalone-wc-element>`. Use that one when the viewer must link to another
+element of that package through `instance-id`, or highlight fields from a taxonomy and an
+extraction result.
 
 ## Install
 
@@ -69,9 +70,9 @@ import type {
 
 const viewer = document.querySelector<IDocumentViewerWcElement>('#viewer')!;
 
-viewer.dom = await fetchDocumentObjectModel();     // required in every view mode
+viewer.dom = await fetchDocumentObjectModel();     // optional for a PDF; see "Without a dom"
 viewer.document = await fetchOriginalAsDataUrl();  // enables the page view
-viewer.text = await fetchText();                   // enables the text view
+viewer.text = await fetchText();                   // enables the text view; needs dom
 
 viewer.addEventListener('ready', () => {
     viewer.goToPage = { target: 2 };               // a new object for every navigation
@@ -93,8 +94,8 @@ viewer.passiveReferences = extractionResult.ResultsDocument.Fields
 
 | Property | Type | Notes |
 |---|---|---|
-| `dom` | `DocumentEntity` | The digitized document. Nothing renders without it. |
-| `document` | `string` | The original document as a base64 data URL. Enables the page view. |
+| `dom` | `DocumentEntity` | The digitized document. Required, except when `document` is a PDF; see [Without a dom](#without-a-dom). |
+| `document` | `string \| { url, authToken } \| ArrayBuffer \| Uint8Array \| Blob` | The original document; enables the page view. See [The document](#the-document). |
 | `text` | `string` | The document text. Enables the text view. |
 | `options` | `DocumentViewerOptions` | Which controls show and how selection behaves; see [Options](#options). |
 | `highlightReference` | `ResultsContentReference \| null` | Highlights and scrolls to it; `null` clears the highlight. |
@@ -103,6 +104,54 @@ viewer.passiveReferences = extractionResult.ResultsDocument.Fields
 | `goToPage` | `GoToPage` | Navigates to `target`: a 1-based page number, clamped to the document, or `'next'`, `'previous'`, `'first'` or `'last'`. `behavior` defaults to `'instant'`. Assign a new object for every navigation; assigned before `ready`, it waits until then. |
 | `theme` | `'light' \| 'dark' \| 'light-hc' \| 'dark-hc' \| 'future-light' \| 'future-dark'` | Default `'light'`; `future-*` are the Apollo Modern themes. |
 | `language` | `string` | A BCP-47 code. Default `'en'`. |
+
+### The document
+
+`document` takes the original file in whichever form the host has it:
+
+| Form | Notes |
+|---|---|
+| Data URL | A base64 `data:` URL, PDF or image. |
+| http(s) URL | Fetched by the viewer. The server must allow the page's origin (CORS). |
+| `{ url, authToken }` | An http(s) or `blob:` URL that needs a bearer token: the viewer sends `Authorization: Bearer <authToken>` when it downloads `url`, for display and for "Download document". |
+| `blob:` URL | A URL from `URL.createObjectURL`; the host revokes it. |
+| `ArrayBuffer` or `Uint8Array` | A PDF's bytes. The element works on a copy, so the host's buffer stays usable. |
+| `Blob` or `File` | A PDF, or an image when its `type` starts with `image/`. A PDF is read as bytes, so a host CSP that leaves `blob:` out of `connect-src` does not block it; an image gets an object URL the element revokes when `document` changes or the element is destroyed. |
+
+A `blob:` or http(s) URL is downloaded once, in full, before the first page renders, and read
+as the type its response names: an image for `image/*`, a PDF otherwise. A URL with no file
+extension, such as a presigned storage URL, works as it is. Without a `dom`, only a PDF renders,
+and an image data URL or an image `Blob` shows nothing.
+
+```ts
+// A PDF from a storage bucket that needs a token.
+viewer.document = {
+    url: 'https://storage.example.com/buckets/42/files/invoice',
+    authToken: accessToken,
+};
+
+// A file the user picked.
+viewer.document = fileInput.files[0];
+
+// Bytes the host already holds.
+viewer.document = await response.arrayBuffer();
+```
+
+### Without a dom
+
+A PDF renders with `document` alone, in any of the forms above. The element reads the pages
+from the PDF itself, so it has none of the words a `dom` carries:
+
+- The text view and the search are hidden, even when `text` is set.
+- Selecting in `'Tokens'` mode selects nothing; `'Area'` selection still works and reports the
+  area in `referenceSelect`.
+- `highlightReference`, `passiveReferences` and `outlineReference` draw their boxes as areas.
+- Pages are measured in PDF points (1/72 inch), and boxes in and out are read in those units. A
+  `dom` can use another scale, such as 150 DPI for a scanned document, and boxes taken from it,
+  or from an extraction of it, then land in the wrong place: pass that `dom` with them.
+- A PDF the element cannot read shows a load error with a Retry button.
+
+Any other file, and the text view, still need a `dom`: without one, nothing renders.
 
 ### Events
 
@@ -115,6 +164,8 @@ viewer.passiveReferences = extractionResult.ResultsDocument.Fields
 | `goToPageResult` | `GoToPageResult` | A `goToPage` command finished; `pageNumber` is the page it reached, or `-1` when it failed. |
 | `referenceSelect` | `DocumentViewerSelection` | The user selects words, or clears the selection. |
 | `switchPanelSides` | — | The user asks to move the viewer to the other side of your layout. The element does not move itself. |
+| `saveDocumentFailed` | — | The user's "Download document" menu action could not save a copy of `document`. Unrelated to loading `document` for display. The element shows no message; tell the user yourself. |
+| `loadError` | `DocumentViewerLoadError` | `document` could not be loaded for display: its download failed, or it is not a file the viewer can read. `detail` is `{ message }`, such as `HTTP 404`, for your logs, not for display. Fires on every failed load, Retry included. The element shows the error with a Retry button itself. An image that cannot be decoded does not fire it: its page shows an error of its own, as a PDF page that fails to render does. |
 
 ### Options
 
@@ -128,10 +179,14 @@ a new object to change it.
 | `floatingButtonsOptions.hideTextView` | Hides the image/text view toggle. The toggle shows only when both `document` and `text` are set. |
 | `floatingButtonsOptions.hideInteractionTypeButton` | Hides the "Selection mode" button. |
 | `floatingButtonsOptions.defaultInteractionType` | The selection mode the viewer starts in: `'Tokens'` (default), `'Area'`, `'UserChoice'` or `'Text'`. The user can still switch. |
-| `floatingButtonsOptions.hideSearch` | Hides the in-document search. |
+| `floatingButtonsOptions.hideSearch` | Hides the in-document search. It is always hidden while `dom` is unset. |
+| `floatingButtonsOptions.hideZoom` | Hides the zoom-in, zoom-out and reset-zoom buttons, and turns off their keyboard shortcuts. Ctrl + mouse wheel still zooms. |
+| `floatingButtonsOptions.hideRotate` | Hides the rotate-page button, and turns off its keyboard shortcut. Pages still auto-rotate per `autoRotationThreshold`. |
+| `floatingButtonsOptions.hidePageNavigation` | Hides the page navigator. The user can still scroll, and `goToPage` still navigates. |
 | `floatingButtonsOptions.hideKeyboardShortcutsButton` | Removes "Show available keyboard shortcuts" from the viewer's menu. The `?` shortcut still opens the dialog. |
 | `floatingButtonsOptions.hideSwitchPanelSidesButton` | Removes "Switch panel sides" from the viewer's menu, so `switchPanelSides` no longer fires. |
 | `floatingButtonsOptions.hideExtractedTokensToggle` | Removes the menu entry that shows or hides the `passiveReferences` highlight. The entry appears only while `passiveReferences` is non-empty. |
+| `floatingButtonsOptions.showDownloadButton` | Adds "Download document" to the viewer's menu, which saves the `document` the element was given. Off by default; the entry appears only while `document` is set. |
 | `autoRotationThreshold` | Rotates a page automatically when more than this share of its sections, in (0, 1], is detected as rotated. Default `0.7`. |
 | `disableSelection` | Turns word and area selection off, and hides the "Selection mode" button. |
 
@@ -148,7 +203,7 @@ viewer.options = {
 ## Linking it to the Validation Station elements
 
 ```ts
-const form = document.querySelector('ui-du-compact-fields-form-standalone-wc-element')!;
+const form = document.querySelector('ui-du-fields-form-standalone-wc-element')!;
 
 form.addEventListener('fieldValueSelected', e => {
     viewer.highlightReference = e.detail.FieldValue?.Reference ?? null;

@@ -72,6 +72,8 @@
   "PDF_SEARCH_BOX_MOVE_TO_PREVIOUS" : "Mută la rezultatul anterior al căutării",
   "PDF_VIEWER_CLEAR_ANCHOR_SELECTION" : "Șterge ancorele",
   "PDF_VIEWER_CLEAR_ANCHOR_SELECTION_TOOLTIP" : "Șterge ținta și ancorele",
+  "PDF_VIEWER_DOWNLOAD_DOCUMENT" : "Descarcă documentul",
+  "PDF_VIEWER_DOWNLOAD_DOCUMENT_FAILED" : "Documentul nu a putut fi descărcat.",
   "PDF_VIEWER_SEARCH_TOOLTIP" : "Efectuează o căutare de text în document",
   "TAXO_ADD_REPORT_AS_EXCEPTION_REASON_ERROR" : "Eroare la adăugarea unui motiv nou",
   "TAXO_BUSINESS_CRITICALITY_MUST" : "Trebuie",

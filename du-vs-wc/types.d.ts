@@ -7,36 +7,35 @@
  *     <ui-du-validation-station-standalone-wc-element>
  *     <ui-du-validation-station-standalone-wc-persistent-element>
  *
- *   Compact fields form (fields panel only, no document viewer):
- *     <ui-du-compact-fields-form-standalone-wc-element>
- *     <ui-du-compact-fields-form-standalone-wc-persistent-element>
+ *   Fields form (fields panel only, no document viewer):
+ *     <ui-du-fields-form-standalone-wc-element>
+ *     <ui-du-fields-form-standalone-wc-persistent-element>
  *
- *   Compact table editor (single-table editor only, no document viewer):
- *     <ui-du-compact-table-editor-standalone-wc-element>
- *     <ui-du-compact-table-editor-standalone-wc-persistent-element>
+ *   Table editor (single-table editor only, no document viewer):
+ *     <ui-du-table-editor-standalone-wc-element>
+ *     <ui-du-table-editor-standalone-wc-persistent-element>
  *
- *   Document viewer (viewer only, no fields form) — deprecated, see
- *   `@uipath/du-document-viewer-wc`:
+ *   Document viewer (viewer only, no fields form):
  *     <ui-du-document-viewer-standalone-wc-element>
  *     <ui-du-document-viewer-standalone-wc-persistent-element>
  *
- *   Compact doc-type field (document-type selector only):
- *     <ui-du-compact-doc-type-field-standalone-wc-element>
- *     <ui-du-compact-doc-type-field-standalone-wc-persistent-element>
+ *   Document-type field (document-type selector only):
+ *     <ui-du-document-type-field-standalone-wc-element>
+ *     <ui-du-document-type-field-standalone-wc-persistent-element>
  *
  * None of the standalone variants make HTTP calls. The consumer provides
  * all document data as JS properties.
  *
- * The validation-station and compact fields-form elements handle persistence
+ * The validation-station and fields-form elements handle persistence
  * via the `saveValidatedDataRequest` / `saveValidatedDataAsDraftRequest` /
  * `saveExceptionReportRequest` events.
  *
- * The compact fields-form element is a form-only subset of the full
+ * The fields-form element is a form-only subset of the full
  * validation-station element: it omits the document-viewer data inputs
  * (`dom`, `text`, `original`) and the panel layout events
  * (`fieldsPanelWidthChanged`, `fieldsPanelSideChanged`).
  *
- * The compact table editor element renders a single extracted table for
+ * The table editor element renders a single extracted table for
  * inline editing. It is edit-only: it has no save action and emits no
  * save-request events — the host persists edits by listening to the change
  * events (`fieldValueChanged`, `extractionResultChanged`, `dirty`). It renders
@@ -93,7 +92,7 @@ export interface EvaluatedBusinessRuleDetailsDto {
 }
 
 /**
- * A single invalid business rule surfaced by the compact business-rules panel,
+ * A single invalid business rule surfaced by the business-rules panel,
  * carried in the `businessRuleClick` event. `level` reflects the rule-set
  * criticality (`'error'` for `Must`, otherwise `'warning'`); `messageKey` /
  * `messageParams` are the i18n key and interpolation params for the rule message.
@@ -121,7 +120,7 @@ export interface ICustomizationInfoDTO {
 
 export type SelectionModeCustomization = 'Tokens' | 'Area' | 'UserChoice';
 
-export type DisplayMode = 'classic' | 'compact';
+export type DisplayMode = 'classic' | 'compact' | 'modern';
 
 /** Theme id accepted by the `theme` input. `future-light` and `future-dark` are the Apollo Modern themes. */
 export type WcTheme = 'light' | 'dark' | 'light-hc' | 'dark-hc' | 'future-light' | 'future-dark';
@@ -147,7 +146,7 @@ export interface IFeatureCustomization {
     FieldsValidationConfidence?: number | null;
     /** Adds the text-direction and reverse-words actions for right-to-left text extracted in the wrong order (both modes). */
     EnableRTLFeatures?: boolean;
-    /** Read by the validation-station element only; other elements always render compact. Omitted, it keeps the compact default. */
+    /** Selects the display mode; omitted, it keeps the compact default. The validation-station element honors every value; the fields-form, table-editor and doc-type-field elements honor `'modern'` and render compact otherwise; other elements always render compact. */
     DisplayMode?: DisplayMode;
     /** Runs the document viewer text-only, without the page image and without token creation on the canvas (both modes). */
     TextOnlyMode?: boolean;
@@ -192,7 +191,7 @@ export interface IFieldCustomizationDTO {
 export type EditReferenceCapabilitiesDTO = 'Tokens' | 'Area' | 'Anchor';
 
 /**
- * Controls the field-filter toolbar of the compact fields form — the `Hide fields`
+ * Controls the field-filter toolbar of the fields form — the `Hide fields`
  * menu, the field search and the reset button.
  *
  * Every flag only ever removes UI. A hidden hide-filter also stops filtering: a
@@ -250,9 +249,9 @@ export interface IValidationStationOptions {
     hideDocumentTypeField?: boolean;
     hideFields?: boolean;
     /**
-     * If true, the compact fields form hides its built-in business-rules panel.
+     * If true, the fields form hides its built-in business-rules panel.
      * Use when the host renders the rules separately (e.g. the standalone
-     * compact-business-rules web component).
+     * business-rules-panel web component).
      */
     hideBusinessRules?: boolean;
     /**
@@ -341,6 +340,12 @@ export interface DocumentViewerFloatingButtonsOptions {
      * customization, which leaves the dropdown visible but disabled.
      */
     hideLanguageSelect?: boolean;
+    /** Hide the zoom-in, zoom-out and reset-zoom buttons, and turn off their keyboard shortcuts. */
+    hideZoom?: boolean;
+    /** Hide the rotate-page button, and turn off its keyboard shortcut. */
+    hideRotate?: boolean;
+    /** Hide the page navigator. */
+    hidePageNavigation?: boolean;
     /**
      * Show a "Download document" entry in the viewer's burger menu, which saves the original file
      * the viewer was given. Hidden for a text-only document. @default false
@@ -617,15 +622,19 @@ export interface IVsIndicatorOverlayHideMessage extends IVsWcBaseMessage {
 
 /**
  * Asks the host to focus this field in its taxonomy definition view. Published by the "Edit
- * instructions" link on a prediction-diff warning (field group, row or table), which shows only
- * when `options.intendedUse` is `'document-annotation'`.
+ * instructions" link on a prediction-diff warning (field, field group, row or table), which shows
+ * only when `options.intendedUse` is `'document-annotation'`.
  */
 export interface IVsTaxonomyFieldFocusRequestMessage extends IVsWcBaseMessage {
     type: 'taxonomy-field-focus-request';
     /** Document type the field belongs to. */
     documentTypeId: string;
-    /** The field group or table's `FieldId` — the IXP `x-uipath-field-group-id` for an IXP taxonomy. */
-    fieldId: string;
+    /**
+     * Taxonomy ids from the outermost field group or table down to the field, document type excluded;
+     * a top-level field or table is a single id. For an IXP taxonomy each is the property's
+     * `x-uipath-field-id` or `x-uipath-field-group-id`.
+     */
+    fieldIds: string[];
 }
 
 /** Union of every message published on the VS WC message bus. */
@@ -636,7 +645,7 @@ export type IVsWcMessage =
 
 /**
  * Edit/state events common to every standalone VS-family web component — the full
- * validation-station element, the compact fields-form element, and the compact
+ * validation-station element, the fields-form element, and the compact
  * table-editor element all emit these. Deliberately excludes `saveResult`: only
  * elements that expose a `save` command emit it (see `IVsWcCommonEventMap`); the
  * edit-only table editor does not.
@@ -680,7 +689,7 @@ export interface IVsWcCommonStateEventMap<R extends VsRepresentation = VsReprese
 
 /**
  * Events common to the save-capable standalone VS-family elements — the full
- * validation-station element and the compact fields-form element. Adds the
+ * validation-station element and the fields-form element. Adds the
  * `save`-command result to the shared edit/state events.
  */
 export interface IVsWcCommonEventMap<R extends VsRepresentation = VsRepresentation> extends IVsWcCommonStateEventMap<R> {
@@ -726,17 +735,17 @@ export interface IVsWcSaveRequestEventMap<R extends VsRepresentation = VsReprese
 export interface IValidationStationStandaloneWcEventMap<R extends VsRepresentation = VsRepresentation> extends IVsWcSharedEventMap<R>, IVsWcSaveRequestEventMap<R> {}
 
 /**
- * Maps every custom-event name emitted by the standalone compact fields-form
+ * Maps every custom-event name emitted by the standalone fields-form
  * web component to the type carried in CustomEvent.detail.
  *
  * Mirrors `IValidationStationStandaloneWcEventMap` minus the document-viewer
  * panel layout events (`fieldsPanelWidthChanged` / `fieldsPanelSideChanged`):
  * the compact form renders fields only, with no PDF viewer or resizable panel.
  */
-export interface ICompactFieldsFormStandaloneWcEventMap<R extends VsRepresentation = VsRepresentation> extends IVsWcCommonEventMap<R>, IVsWcSaveRequestEventMap<R> {}
+export interface IFieldsFormStandaloneWcEventMap<R extends VsRepresentation = VsRepresentation> extends IVsWcCommonEventMap<R>, IVsWcSaveRequestEventMap<R> {}
 
 /**
- * Maps every custom-event name emitted by the standalone compact table-editor
+ * Maps every custom-event name emitted by the standalone table-editor
  * web component to the type carried in CustomEvent.detail.
  *
  * Edit-only: it shares the common edit/state events but emits no save-request
@@ -744,7 +753,7 @@ export interface ICompactFieldsFormStandaloneWcEventMap<R extends VsRepresentati
  * `IVsWcCommonEventMap`. Adds `tableSelectionEvent` for the PDF table-selection
  * round-trip.
  */
-export interface ICompactTableEditorStandaloneWcEventMap<R extends VsRepresentation = VsRepresentation>
+export interface ITableEditorStandaloneWcEventMap<R extends VsRepresentation = VsRepresentation>
     extends IVsWcCommonStateEventMap<R> {
     /**
      * Fires when the user starts/stops a PDF table selection from the editor's
@@ -760,7 +769,7 @@ export interface ICompactTableEditorStandaloneWcEventMap<R extends VsRepresentat
 }
 
 /**
- * Maps every custom-event name emitted by the standalone compact business-rules
+ * Maps every custom-event name emitted by the standalone business-rules panel
  * web component to the type carried in CustomEvent.detail.
  *
  * Read-only panel: it surfaces the common edit/state events (so a host can observe
@@ -768,7 +777,7 @@ export interface ICompactTableEditorStandaloneWcEventMap<R extends VsRepresentat
  * extends `IVsWcCommonStateEventMap`, not `IVsWcCommonEventMap`. Adds the two
  * panel-specific outputs.
  */
-export interface ICompactBusinessRulesStandaloneWcEventMap extends IVsWcCommonStateEventMap<'du'> {
+export interface IBusinessRulesPanelStandaloneWcEventMap extends IVsWcCommonStateEventMap<'du'> {
     /** Fires when the user expands (true) or collapses (false) the rules panel. */
     businessRulesToggle: boolean;
     /** Fires when the user clicks an evaluated rule. */
@@ -785,10 +794,6 @@ export interface ICompactBusinessRulesStandaloneWcEventMap extends IVsWcCommonSt
  *
  * `tokensSelect` carries an internal PDF-viewer shape (`IPDFToken[]`) that is
  * not part of the public WC type surface; it is exposed opaquely as `unknown[]`.
- *
- * @deprecated Use `<ui-du-document-viewer-wc-element>` from `@uipath/du-document-viewer-wc`. Keep this
- * element only while it must link to a VS element through `instance-id`, which the new element
- * cannot do yet. It will be removed in a later release.
  */
 export interface IDocumentViewerStandaloneWcEventMap {
     /** Fires when the inner document viewer is ready. */
@@ -810,13 +815,13 @@ export interface IDocumentViewerStandaloneWcEventMap {
 }
 
 /**
- * Maps every custom-event name emitted by the standalone compact doc-type field
+ * Maps every custom-event name emitted by the standalone document-type field
  * web component to the type carried in CustomEvent.detail.
  *
  * The doc-type field element is a lightweight selector: it emits only load state,
  * the selected document-type id, and panel open/close — no edit/save events.
  */
-export interface ICompactDocTypeFieldStandaloneWcEventMap {
+export interface IDocumentTypeFieldStandaloneWcEventMap {
     /** Fires once when extraction and rules have finished loading. */
     loaded: boolean;
     /** Fires when the user changes the document type. Detail is the new document type ID. */
@@ -829,11 +834,11 @@ export interface ICompactDocTypeFieldStandaloneWcEventMap {
 
 /**
  * Internal base shared by the standalone VS element interfaces (the full
- * validation-station element and the compact fields-form element). Carries
+ * validation-station element and the fields-form element). Carries
  * the configuration inputs, command inputs, and typed event listeners common
  * to both.
  * @internal Consumers should use `IValidationStationStandaloneWcElement` or
- * `ICompactFieldsFormStandaloneWcElement` directly.
+ * `IFieldsFormStandaloneWcElement` directly.
  */
 export interface IVsWcBaseElement<TEventMap> extends HTMLElement {
     // ── Configuration inputs ──────────────────────────────────────────────────
@@ -959,7 +964,7 @@ export interface IPersistentValidationStationStandaloneWcElement<R extends VsRep
 }
 
 /**
- * Strongly-typed interface for `<ui-du-compact-fields-form-standalone-wc-element>`.
+ * Strongly-typed interface for `<ui-du-fields-form-standalone-wc-element>`.
  *
  * A form-only standalone variant: it renders the extraction fields panel
  * without the PDF/document viewer. Like the full VS standalone element it
@@ -971,15 +976,15 @@ export interface IPersistentValidationStationStandaloneWcElement<R extends VsRep
  * document-viewer data inputs (`dom`, `text`, `original`) and the panel
  * layout events (`fieldsPanelWidthChanged` / `fieldsPanelSideChanged`).
  */
-export interface ICompactFieldsFormStandaloneWcElement<R extends VsRepresentation = VsRepresentation>
-    extends IVsWcBaseElement<ICompactFieldsFormStandaloneWcEventMap<R>> {
+export interface IFieldsFormStandaloneWcElement<R extends VsRepresentation = VsRepresentation>
+    extends IVsWcBaseElement<IFieldsFormStandaloneWcEventMap<R>> {
     // ── Setup inputs ──────────────────────────────────────────────────────────
 
     /** Document identifier. Required before any data inputs are set. */
     documentId: string | undefined;
 
     /**
-     * Links this element's store to other compact fields-form elements: elements
+     * Links this element's store to other fields-form elements: elements
      * that carry the same value mirror each other's edits and selection. Must be
      * set as the `instance-id` attribute before the element connects to the DOM —
      * it is read once at construction and is immutable thereafter. Omit for an
@@ -1015,15 +1020,15 @@ export interface ICompactFieldsFormStandaloneWcElement<R extends VsRepresentatio
 }
 
 /**
- * Extends `ICompactFieldsFormStandaloneWcElement` with an explicit teardown method.
+ * Extends `IFieldsFormStandaloneWcElement` with an explicit teardown method.
  *
  * The persistent element suppresses `disconnectedCallback()` to survive
  * portal detachments (e.g. tab switches). Call `forceDestroy()` when the
  * element is being permanently removed (`ngOnDestroy` / `useEffect`
  * cleanup / `componentWillUnmount`).
  */
-export interface IPersistentCompactFieldsFormStandaloneWcElement<R extends VsRepresentation = VsRepresentation>
-    extends ICompactFieldsFormStandaloneWcElement<R> {
+export interface IPersistentFieldsFormStandaloneWcElement<R extends VsRepresentation = VsRepresentation>
+    extends IFieldsFormStandaloneWcElement<R> {
     /**
      * Explicitly tears down the inner Angular component.
      * Must be called when the element is being permanently removed.
@@ -1032,7 +1037,7 @@ export interface IPersistentCompactFieldsFormStandaloneWcElement<R extends VsRep
 }
 
 /**
- * Strongly-typed interface for `<ui-du-compact-table-editor-standalone-wc-element>`.
+ * Strongly-typed interface for `<ui-du-table-editor-standalone-wc-element>`.
  *
  * Renders a single extracted table for inline editing — no PDF/document viewer,
  * no HTTP calls. The consumer supplies document data as JS properties.
@@ -1045,7 +1050,7 @@ export interface IPersistentCompactFieldsFormStandaloneWcElement<R extends VsRep
  * Edit-only: there is no `save` command and no save-request events. Persist edits
  * by listening to `fieldValueChanged` / `extractionResultChanged` / `dirty`.
  */
-export interface ICompactTableEditorStandaloneWcElement<R extends VsRepresentation = VsRepresentation> extends HTMLElement {
+export interface ITableEditorStandaloneWcElement<R extends VsRepresentation = VsRepresentation> extends HTMLElement {
     // ── Setup inputs ──────────────────────────────────────────────────────────
 
     /** Document identifier. Required before any data inputs are set. */
@@ -1054,7 +1059,7 @@ export interface ICompactTableEditorStandaloneWcElement<R extends VsRepresentati
     /**
      * Links this element's store to other VS-family elements that carry the same
      * value: they mirror each other's edits and selection. This is the primary way
-     * a table becomes visible — a sibling element (e.g. the compact-fields-form
+     * a table becomes visible — a sibling element (e.g. the fields-form
      * element) sharing this id selects a table field and this editor renders it.
      * Must be set as the `instance-id` attribute before the element connects to the
      * DOM — it is read once at construction and is immutable thereafter. Omit for an
@@ -1128,9 +1133,9 @@ export interface ICompactTableEditorStandaloneWcElement<R extends VsRepresentati
 
     // ── Typed event listeners ─────────────────────────────────────────────────
 
-    addEventListener<K extends keyof ICompactTableEditorStandaloneWcEventMap<R>>(
+    addEventListener<K extends keyof ITableEditorStandaloneWcEventMap<R>>(
         type: K,
-        listener: (event: CustomEvent<ICompactTableEditorStandaloneWcEventMap<R>[K]>) => void,
+        listener: (event: CustomEvent<ITableEditorStandaloneWcEventMap<R>[K]>) => void,
         options?: boolean | AddEventListenerOptions,
     ): void;
     addEventListener(
@@ -1139,9 +1144,9 @@ export interface ICompactTableEditorStandaloneWcElement<R extends VsRepresentati
         options?: boolean | AddEventListenerOptions,
     ): void;
 
-    removeEventListener<K extends keyof ICompactTableEditorStandaloneWcEventMap<R>>(
+    removeEventListener<K extends keyof ITableEditorStandaloneWcEventMap<R>>(
         type: K,
-        listener: (event: CustomEvent<ICompactTableEditorStandaloneWcEventMap<R>[K]>) => void,
+        listener: (event: CustomEvent<ITableEditorStandaloneWcEventMap<R>[K]>) => void,
         options?: boolean | EventListenerOptions,
     ): void;
     removeEventListener(
@@ -1152,15 +1157,15 @@ export interface ICompactTableEditorStandaloneWcElement<R extends VsRepresentati
 }
 
 /**
- * Extends `ICompactTableEditorStandaloneWcElement` with an explicit teardown method.
+ * Extends `ITableEditorStandaloneWcElement` with an explicit teardown method.
  *
  * The persistent element suppresses `disconnectedCallback()` to survive
  * portal detachments (e.g. tab switches). Call `forceDestroy()` when the
  * element is being permanently removed (`ngOnDestroy` / `useEffect`
  * cleanup / `componentWillUnmount`).
  */
-export interface IPersistentCompactTableEditorStandaloneWcElement<R extends VsRepresentation = VsRepresentation>
-    extends ICompactTableEditorStandaloneWcElement<R> {
+export interface IPersistentTableEditorStandaloneWcElement<R extends VsRepresentation = VsRepresentation>
+    extends ITableEditorStandaloneWcElement<R> {
     /**
      * Explicitly tears down the inner Angular component.
      * Must be called when the element is being permanently removed.
@@ -1169,7 +1174,7 @@ export interface IPersistentCompactTableEditorStandaloneWcElement<R extends VsRe
 }
 
 /**
- * Strongly-typed interface for `<ui-du-compact-business-rules-standalone-wc-element>`.
+ * Strongly-typed interface for `<ui-du-business-rules-panel-standalone-wc-element>`.
  *
  * Renders the evaluated business-rules panel (errors / warnings) — no PDF/document
  * viewer, no HTTP calls. The consumer supplies document data as JS properties.
@@ -1181,7 +1186,7 @@ export interface IPersistentCompactTableEditorStandaloneWcElement<R extends VsRe
  * and `businessRuleClick`; a host can react to the latter by driving selection through
  * `selectAndFocusFieldValueByPath`.
  */
-export interface ICompactBusinessRulesStandaloneWcElement extends HTMLElement {
+export interface IBusinessRulesPanelStandaloneWcElement extends HTMLElement {
     // ── Setup inputs ──────────────────────────────────────────────────────────
 
     /** Document identifier. Required before any data inputs are set. */
@@ -1191,7 +1196,7 @@ export interface ICompactBusinessRulesStandaloneWcElement extends HTMLElement {
      * Links this element's store to other VS-family elements that carry the same
      * value: they mirror each other's edits, selection, and rule evaluation. This is
      * the primary way the panel becomes populated — a sibling element (e.g. the
-     * compact-fields-form element) sharing this id loads the document and this panel
+     * fields-form element) sharing this id loads the document and this panel
      * renders the rules. Must be set as the `instance-id` attribute before the element
      * connects to the DOM — it is read once at construction and is immutable
      * thereafter. Omit for an isolated store (the default).
@@ -1234,9 +1239,9 @@ export interface ICompactBusinessRulesStandaloneWcElement extends HTMLElement {
 
     // ── Typed event listeners ─────────────────────────────────────────────────
 
-    addEventListener<K extends keyof ICompactBusinessRulesStandaloneWcEventMap>(
+    addEventListener<K extends keyof IBusinessRulesPanelStandaloneWcEventMap>(
         type: K,
-        listener: (event: CustomEvent<ICompactBusinessRulesStandaloneWcEventMap[K]>) => void,
+        listener: (event: CustomEvent<IBusinessRulesPanelStandaloneWcEventMap[K]>) => void,
         options?: boolean | AddEventListenerOptions,
     ): void;
     addEventListener(
@@ -1245,9 +1250,9 @@ export interface ICompactBusinessRulesStandaloneWcElement extends HTMLElement {
         options?: boolean | AddEventListenerOptions,
     ): void;
 
-    removeEventListener<K extends keyof ICompactBusinessRulesStandaloneWcEventMap>(
+    removeEventListener<K extends keyof IBusinessRulesPanelStandaloneWcEventMap>(
         type: K,
-        listener: (event: CustomEvent<ICompactBusinessRulesStandaloneWcEventMap[K]>) => void,
+        listener: (event: CustomEvent<IBusinessRulesPanelStandaloneWcEventMap[K]>) => void,
         options?: boolean | EventListenerOptions,
     ): void;
     removeEventListener(
@@ -1258,14 +1263,14 @@ export interface ICompactBusinessRulesStandaloneWcElement extends HTMLElement {
 }
 
 /**
- * Extends `ICompactBusinessRulesStandaloneWcElement` with an explicit teardown method.
+ * Extends `IBusinessRulesPanelStandaloneWcElement` with an explicit teardown method.
  *
  * The persistent element suppresses `disconnectedCallback()` to survive
  * portal detachments (e.g. tab switches). Call `forceDestroy()` when the
  * element is being permanently removed (`ngOnDestroy` / `useEffect`
  * cleanup / `componentWillUnmount`).
  */
-export interface IPersistentCompactBusinessRulesStandaloneWcElement extends ICompactBusinessRulesStandaloneWcElement {
+export interface IPersistentBusinessRulesPanelStandaloneWcElement extends IBusinessRulesPanelStandaloneWcElement {
     /**
      * Explicitly tears down the inner Angular component.
      * Must be called when the element is being permanently removed.
@@ -1290,10 +1295,6 @@ export interface IPersistentCompactBusinessRulesStandaloneWcElement extends ICom
  * variants: it carries no save/discard/field-mutation commands, only the
  * configuration inputs, content inputs, optional VS data, and the
  * `selectAndFocusFieldValueByPath` command.
- *
- * @deprecated Use `<ui-du-document-viewer-wc-element>` from `@uipath/du-document-viewer-wc`. Keep this
- * element only while it must link to a VS element through `instance-id`, which the new element
- * cannot do yet. It will be removed in a later release.
  */
 export interface IDocumentViewerStandaloneWcElement<R extends VsRepresentation = VsRepresentation> extends HTMLElement {
     // ── Setup inputs ──────────────────────────────────────────────────────────
@@ -1303,7 +1304,7 @@ export interface IDocumentViewerStandaloneWcElement<R extends VsRepresentation =
 
     /**
      * Links this element's store to other VS-family standalone elements (e.g. a
-     * compact fields-form element): elements that carry the same value mirror
+     * fields-form element): elements that carry the same value mirror
      * each other's selection and highlights. Must be set as the `instance-id`
      * attribute before the element connects to the DOM — it is read once at
      * construction and is immutable thereafter. Omit for an isolated store
@@ -1410,10 +1411,6 @@ export interface IDocumentViewerStandaloneWcElement<R extends VsRepresentation =
  * portal detachments (e.g. tab switches). Call `forceDestroy()` when the
  * element is being permanently removed (`ngOnDestroy` / `useEffect`
  * cleanup / `componentWillUnmount`).
- *
- * @deprecated Use `<ui-du-document-viewer-wc-element>` from `@uipath/du-document-viewer-wc`. Keep this
- * element only while it must link to a VS element through `instance-id`, which the new element
- * cannot do yet. It will be removed in a later release.
  */
 export interface IPersistentDocumentViewerStandaloneWcElement<R extends VsRepresentation = VsRepresentation>
     extends IDocumentViewerStandaloneWcElement<R> {
@@ -1425,7 +1422,7 @@ export interface IPersistentDocumentViewerStandaloneWcElement<R extends VsRepres
 }
 
 /**
- * Strongly-typed interface for `<ui-du-compact-doc-type-field-standalone-wc-element>`.
+ * Strongly-typed interface for `<ui-du-document-type-field-standalone-wc-element>`.
  *
  * A doc-type-selector-only standalone variant: it renders the compact
  * document-type dropdown. No fields form, no document viewer, no save flow.
@@ -1436,7 +1433,7 @@ export interface IPersistentDocumentViewerStandaloneWcElement<R extends VsRepres
  * when the dropdown opens or closes. Shares an `instance-id` with sibling
  * elements to mirror the document-type selection via the shared store.
  */
-export interface ICompactDocTypeFieldStandaloneWcElement extends HTMLElement {
+export interface IDocumentTypeFieldStandaloneWcElement extends HTMLElement {
     // ── Setup inputs ──────────────────────────────────────────────────────────
 
     /** Document identifier. Required before any data inputs are set. */
@@ -1444,7 +1441,7 @@ export interface ICompactDocTypeFieldStandaloneWcElement extends HTMLElement {
 
     /**
      * Links this element's store to other VS-family standalone elements (e.g. a
-     * compact fields-form element): elements that carry the same value mirror
+     * fields-form element): elements that carry the same value mirror
      * each other's document-type selection. Must be set as the `instance-id`
      * attribute before the element connects to the DOM — it is read once at
      * construction and is immutable thereafter. Omit for an isolated store
@@ -1472,9 +1469,9 @@ export interface ICompactDocTypeFieldStandaloneWcElement extends HTMLElement {
 
     // ── Typed event listeners ─────────────────────────────────────────────────
 
-    addEventListener<K extends keyof ICompactDocTypeFieldStandaloneWcEventMap>(
+    addEventListener<K extends keyof IDocumentTypeFieldStandaloneWcEventMap>(
         type: K,
-        listener: (event: CustomEvent<ICompactDocTypeFieldStandaloneWcEventMap[K]>) => void,
+        listener: (event: CustomEvent<IDocumentTypeFieldStandaloneWcEventMap[K]>) => void,
         options?: boolean | AddEventListenerOptions,
     ): void;
     addEventListener(
@@ -1483,9 +1480,9 @@ export interface ICompactDocTypeFieldStandaloneWcElement extends HTMLElement {
         options?: boolean | AddEventListenerOptions,
     ): void;
 
-    removeEventListener<K extends keyof ICompactDocTypeFieldStandaloneWcEventMap>(
+    removeEventListener<K extends keyof IDocumentTypeFieldStandaloneWcEventMap>(
         type: K,
-        listener: (event: CustomEvent<ICompactDocTypeFieldStandaloneWcEventMap[K]>) => void,
+        listener: (event: CustomEvent<IDocumentTypeFieldStandaloneWcEventMap[K]>) => void,
         options?: boolean | EventListenerOptions,
     ): void;
     removeEventListener(
@@ -1496,14 +1493,14 @@ export interface ICompactDocTypeFieldStandaloneWcElement extends HTMLElement {
 }
 
 /**
- * Extends `ICompactDocTypeFieldStandaloneWcElement` with an explicit teardown method.
+ * Extends `IDocumentTypeFieldStandaloneWcElement` with an explicit teardown method.
  *
  * The persistent element suppresses `disconnectedCallback()` to survive
  * portal detachments (e.g. tab switches). Call `forceDestroy()` when the
  * element is being permanently removed (`ngOnDestroy` / `useEffect`
  * cleanup / `componentWillUnmount`).
  */
-export interface IPersistentCompactDocTypeFieldStandaloneWcElement extends ICompactDocTypeFieldStandaloneWcElement {
+export interface IPersistentDocumentTypeFieldStandaloneWcElement extends IDocumentTypeFieldStandaloneWcElement {
     /**
      * Explicitly tears down the inner Angular component.
      * Must be called when the element is being permanently removed.
@@ -1538,7 +1535,7 @@ export interface IVsWcCommonHtmlJsxProps {
 
 /**
  * JSX props shared by the standalone validation-station element variants
- * (full VS element + compact fields-form element). Covers configuration
+ * (full VS element + fields-form element). Covers configuration
  * inputs, command inputs, and common HTML attributes.
  */
 export interface IVsWcSharedJsxProps extends IVsWcCommonHtmlJsxProps {
@@ -1588,7 +1585,7 @@ export interface IValidationStationStandaloneWcJsxProps extends IVsWcSharedJsxPr
 export type IPersistentValidationStationStandaloneWcJsxProps = IValidationStationStandaloneWcJsxProps;
 
 /**
- * Props for `<ui-du-compact-fields-form-standalone-wc-element>` in React JSX.
+ * Props for `<ui-du-fields-form-standalone-wc-element>` in React JSX.
  *
  * Same React 18 / 19 caveats as `IValidationStationStandaloneWcJsxProps`:
  * under React 18, complex object inputs (`taxonomy`, `extractionResult`,
@@ -1598,9 +1595,9 @@ export type IPersistentValidationStationStandaloneWcJsxProps = IValidationStatio
  * Omits the document-viewer inputs (`dom`, `text`, `original`) — the compact
  * form renders fields only.
  */
-export interface ICompactFieldsFormStandaloneWcJsxProps extends IVsWcSharedJsxProps {
+export interface IFieldsFormStandaloneWcJsxProps extends IVsWcSharedJsxProps {
     documentId?: string;
-    /** Link id — set as the `instance-id` attribute before connect. See {@link ICompactFieldsFormStandaloneWcElement.instanceId}. */
+    /** Link id — set as the `instance-id` attribute before connect. See {@link IFieldsFormStandaloneWcElement.instanceId}. */
     'instance-id'?: string;
     taxonomy?: DocumentTaxonomy | IXPTaxonomy;
     extractionResult?: ExtractionResult | IXPReviewedExtraction;
@@ -1608,11 +1605,11 @@ export interface ICompactFieldsFormStandaloneWcJsxProps extends IVsWcSharedJsxPr
     customizationInfo?: unknown;
 }
 
-/** Props for `<ui-du-compact-fields-form-standalone-wc-persistent-element>` in React JSX. */
-export type IPersistentCompactFieldsFormStandaloneWcJsxProps = ICompactFieldsFormStandaloneWcJsxProps;
+/** Props for `<ui-du-fields-form-standalone-wc-persistent-element>` in React JSX. */
+export type IPersistentFieldsFormStandaloneWcJsxProps = IFieldsFormStandaloneWcJsxProps;
 
 /**
- * Props for `<ui-du-compact-table-editor-standalone-wc-element>` in React JSX.
+ * Props for `<ui-du-table-editor-standalone-wc-element>` in React JSX.
  *
  * Same React 18 / 19 caveats as `IValidationStationStandaloneWcJsxProps`:
  * under React 18, complex object inputs (`taxonomy`, `extractionResult`,
@@ -1623,7 +1620,7 @@ export type IPersistentCompactFieldsFormStandaloneWcJsxProps = ICompactFieldsFor
  * Edit-only: omits the `save` / `enableSaveAsDraft` props of the validation-station
  * elements. Adds the PDF table-selection round-trip props.
  */
-export interface ICompactTableEditorStandaloneWcJsxProps extends IVsWcCommonHtmlJsxProps {
+export interface ITableEditorStandaloneWcJsxProps extends IVsWcCommonHtmlJsxProps {
     // ── Scalar configuration inputs ───────────────────────────────────────────
     theme?: WcTheme;
     language?: string;
@@ -1649,7 +1646,7 @@ export interface ICompactTableEditorStandaloneWcJsxProps extends IVsWcCommonHtml
     applyTableSelection?: unknown;
     // ── Setup + data inputs ───────────────────────────────────────────────────
     documentId?: string;
-    /** Link id — set as the `instance-id` attribute before connect. See {@link ICompactTableEditorStandaloneWcElement.instanceId}. */
+    /** Link id — set as the `instance-id` attribute before connect. See {@link ITableEditorStandaloneWcElement.instanceId}. */
     'instance-id'?: string;
     taxonomy?: DocumentTaxonomy | IXPTaxonomy;
     extractionResult?: ExtractionResult | IXPReviewedExtraction;
@@ -1657,11 +1654,11 @@ export interface ICompactTableEditorStandaloneWcJsxProps extends IVsWcCommonHtml
     customizationInfo?: unknown;
 }
 
-/** Props for `<ui-du-compact-table-editor-standalone-wc-persistent-element>` in React JSX. */
-export type IPersistentCompactTableEditorStandaloneWcJsxProps = ICompactTableEditorStandaloneWcJsxProps;
+/** Props for `<ui-du-table-editor-standalone-wc-persistent-element>` in React JSX. */
+export type IPersistentTableEditorStandaloneWcJsxProps = ITableEditorStandaloneWcJsxProps;
 
 /**
- * Props for `<ui-du-compact-business-rules-standalone-wc-element>` in React JSX.
+ * Props for `<ui-du-business-rules-panel-standalone-wc-element>` in React JSX.
  *
  * Same React 18 / 19 caveats as `IValidationStationStandaloneWcJsxProps`:
  * under React 18, complex object inputs (`taxonomy`, `extractionResult`,
@@ -1671,7 +1668,7 @@ export type IPersistentCompactTableEditorStandaloneWcJsxProps = ICompactTableEdi
  * Read-only panel: omits the `save` / `enableSaveAsDraft` props of the
  * validation-station elements.
  */
-export interface ICompactBusinessRulesStandaloneWcJsxProps extends IVsWcCommonHtmlJsxProps {
+export interface IBusinessRulesPanelStandaloneWcJsxProps extends IVsWcCommonHtmlJsxProps {
     // ── Scalar configuration inputs ───────────────────────────────────────────
     theme?: WcTheme;
     language?: string;
@@ -1687,15 +1684,15 @@ export interface ICompactBusinessRulesStandaloneWcJsxProps extends IVsWcCommonHt
     deleteFieldValueByPath?: DeleteFieldValueByPath;
     // ── Setup + data inputs ───────────────────────────────────────────────────
     documentId?: string;
-    /** Link id — set as the `instance-id` attribute before connect. See {@link ICompactBusinessRulesStandaloneWcElement.instanceId}. */
+    /** Link id — set as the `instance-id` attribute before connect. See {@link IBusinessRulesPanelStandaloneWcElement.instanceId}. */
     'instance-id'?: string;
     taxonomy?: DocumentTaxonomy;
     extractionResult?: ExtractionResult;
     customizationInfo?: unknown;
 }
 
-/** Props for `<ui-du-compact-business-rules-standalone-wc-persistent-element>` in React JSX. */
-export type IPersistentCompactBusinessRulesStandaloneWcJsxProps = ICompactBusinessRulesStandaloneWcJsxProps;
+/** Props for `<ui-du-business-rules-panel-standalone-wc-persistent-element>` in React JSX. */
+export type IPersistentBusinessRulesPanelStandaloneWcJsxProps = IBusinessRulesPanelStandaloneWcJsxProps;
 
 /**
  * Props for `<ui-du-document-viewer-standalone-wc-element>` in React JSX.
@@ -1708,10 +1705,6 @@ export type IPersistentCompactBusinessRulesStandaloneWcJsxProps = ICompactBusine
  *
  * A viewer-only element: it omits the save/discard/field-mutation commands and
  * exposes content inputs (`text` / `document` / `dom`) that drive the view mode.
- *
- * @deprecated Use `<ui-du-document-viewer-wc-element>` from `@uipath/du-document-viewer-wc`. Keep this
- * element only while it must link to a VS element through `instance-id`, which the new element
- * cannot do yet. It will be removed in a later release.
  */
 export interface IDocumentViewerStandaloneWcJsxProps {
     // ── Scalar configuration inputs ───────────────────────────────────────────
@@ -1754,15 +1747,11 @@ export interface IDocumentViewerStandaloneWcJsxProps {
 
 /**
  * Props for `<ui-du-document-viewer-standalone-wc-persistent-element>` in React JSX.
- *
- * @deprecated Use `<ui-du-document-viewer-wc-element>` from `@uipath/du-document-viewer-wc`. Keep this
- * element only while it must link to a VS element through `instance-id`, which the new element
- * cannot do yet. It will be removed in a later release.
  */
 export type IPersistentDocumentViewerStandaloneWcJsxProps = IDocumentViewerStandaloneWcJsxProps;
 
 /**
- * Props for `<ui-du-compact-doc-type-field-standalone-wc-element>` in React JSX.
+ * Props for `<ui-du-document-type-field-standalone-wc-element>` in React JSX.
  *
  * Same React 18 / 19 caveats as `IValidationStationStandaloneWcJsxProps`:
  * under React 18, complex object inputs (`taxonomy`, `extractionResult`,
@@ -1772,7 +1761,7 @@ export type IPersistentDocumentViewerStandaloneWcJsxProps = IDocumentViewerStand
  * A doc-type-selector-only element: it omits all save/discard/field-mutation
  * commands and viewer inputs.
  */
-export interface ICompactDocTypeFieldStandaloneWcJsxProps extends IVsWcCommonHtmlJsxProps {
+export interface IDocumentTypeFieldStandaloneWcJsxProps extends IVsWcCommonHtmlJsxProps {
     // ── Scalar configuration inputs ───────────────────────────────────────────
     theme?: WcTheme;
     language?: string;
@@ -1782,7 +1771,7 @@ export interface ICompactDocTypeFieldStandaloneWcJsxProps extends IVsWcCommonHtm
     'is-readonly'?: boolean;
     // ── Setup + data inputs ───────────────────────────────────────────────────
     documentId?: string;
-    /** Link id — set as the `instance-id` attribute before connect. See {@link ICompactDocTypeFieldStandaloneWcElement.instanceId}. */
+    /** Link id — set as the `instance-id` attribute before connect. See {@link IDocumentTypeFieldStandaloneWcElement.instanceId}. */
     'instance-id'?: string;
     taxonomy?: DocumentTaxonomy;
     extractionResult?: ExtractionResult;
@@ -1790,8 +1779,8 @@ export interface ICompactDocTypeFieldStandaloneWcJsxProps extends IVsWcCommonHtm
     options?: IValidationStationOptions;
 }
 
-/** Props for `<ui-du-compact-doc-type-field-standalone-wc-persistent-element>` in React JSX. */
-export type IPersistentCompactDocTypeFieldStandaloneWcJsxProps = ICompactDocTypeFieldStandaloneWcJsxProps;
+/** Props for `<ui-du-document-type-field-standalone-wc-persistent-element>` in React JSX. */
+export type IPersistentDocumentTypeFieldStandaloneWcJsxProps = IDocumentTypeFieldStandaloneWcJsxProps;
 
 // ─── Global type augmentations ────────────────────────────────────────────────
 
@@ -1799,16 +1788,16 @@ declare global {
     interface HTMLElementTagNameMap {
         'ui-du-validation-station-standalone-wc-element': IValidationStationStandaloneWcElement;
         'ui-du-validation-station-standalone-wc-persistent-element': IPersistentValidationStationStandaloneWcElement;
-        'ui-du-compact-fields-form-standalone-wc-element': ICompactFieldsFormStandaloneWcElement;
-        'ui-du-compact-fields-form-standalone-wc-persistent-element': IPersistentCompactFieldsFormStandaloneWcElement;
-        'ui-du-compact-table-editor-standalone-wc-element': ICompactTableEditorStandaloneWcElement;
-        'ui-du-compact-table-editor-standalone-wc-persistent-element': IPersistentCompactTableEditorStandaloneWcElement;
-        'ui-du-compact-business-rules-standalone-wc-element': ICompactBusinessRulesStandaloneWcElement;
-        'ui-du-compact-business-rules-standalone-wc-persistent-element': IPersistentCompactBusinessRulesStandaloneWcElement;
+        'ui-du-fields-form-standalone-wc-element': IFieldsFormStandaloneWcElement;
+        'ui-du-fields-form-standalone-wc-persistent-element': IPersistentFieldsFormStandaloneWcElement;
+        'ui-du-table-editor-standalone-wc-element': ITableEditorStandaloneWcElement;
+        'ui-du-table-editor-standalone-wc-persistent-element': IPersistentTableEditorStandaloneWcElement;
+        'ui-du-business-rules-panel-standalone-wc-element': IBusinessRulesPanelStandaloneWcElement;
+        'ui-du-business-rules-panel-standalone-wc-persistent-element': IPersistentBusinessRulesPanelStandaloneWcElement;
         'ui-du-document-viewer-standalone-wc-element': IDocumentViewerStandaloneWcElement;
         'ui-du-document-viewer-standalone-wc-persistent-element': IPersistentDocumentViewerStandaloneWcElement;
-        'ui-du-compact-doc-type-field-standalone-wc-element': ICompactDocTypeFieldStandaloneWcElement;
-        'ui-du-compact-doc-type-field-standalone-wc-persistent-element': IPersistentCompactDocTypeFieldStandaloneWcElement;
+        'ui-du-document-type-field-standalone-wc-element': IDocumentTypeFieldStandaloneWcElement;
+        'ui-du-document-type-field-standalone-wc-persistent-element': IPersistentDocumentTypeFieldStandaloneWcElement;
     }
 
     namespace React {
@@ -1816,16 +1805,16 @@ declare global {
             interface IntrinsicElements {
                 'ui-du-validation-station-standalone-wc-element': IValidationStationStandaloneWcJsxProps;
                 'ui-du-validation-station-standalone-wc-persistent-element': IPersistentValidationStationStandaloneWcJsxProps;
-                'ui-du-compact-fields-form-standalone-wc-element': ICompactFieldsFormStandaloneWcJsxProps;
-                'ui-du-compact-fields-form-standalone-wc-persistent-element': IPersistentCompactFieldsFormStandaloneWcJsxProps;
-                'ui-du-compact-table-editor-standalone-wc-element': ICompactTableEditorStandaloneWcJsxProps;
-                'ui-du-compact-table-editor-standalone-wc-persistent-element': IPersistentCompactTableEditorStandaloneWcJsxProps;
-                'ui-du-compact-business-rules-standalone-wc-element': ICompactBusinessRulesStandaloneWcJsxProps;
-                'ui-du-compact-business-rules-standalone-wc-persistent-element': IPersistentCompactBusinessRulesStandaloneWcJsxProps;
+                'ui-du-fields-form-standalone-wc-element': IFieldsFormStandaloneWcJsxProps;
+                'ui-du-fields-form-standalone-wc-persistent-element': IPersistentFieldsFormStandaloneWcJsxProps;
+                'ui-du-table-editor-standalone-wc-element': ITableEditorStandaloneWcJsxProps;
+                'ui-du-table-editor-standalone-wc-persistent-element': IPersistentTableEditorStandaloneWcJsxProps;
+                'ui-du-business-rules-panel-standalone-wc-element': IBusinessRulesPanelStandaloneWcJsxProps;
+                'ui-du-business-rules-panel-standalone-wc-persistent-element': IPersistentBusinessRulesPanelStandaloneWcJsxProps;
                 'ui-du-document-viewer-standalone-wc-element': IDocumentViewerStandaloneWcJsxProps;
                 'ui-du-document-viewer-standalone-wc-persistent-element': IPersistentDocumentViewerStandaloneWcJsxProps;
-                'ui-du-compact-doc-type-field-standalone-wc-element': ICompactDocTypeFieldStandaloneWcJsxProps;
-                'ui-du-compact-doc-type-field-standalone-wc-persistent-element': IPersistentCompactDocTypeFieldStandaloneWcJsxProps;
+                'ui-du-document-type-field-standalone-wc-element': IDocumentTypeFieldStandaloneWcJsxProps;
+                'ui-du-document-type-field-standalone-wc-persistent-element': IPersistentDocumentTypeFieldStandaloneWcJsxProps;
             }
         }
     }

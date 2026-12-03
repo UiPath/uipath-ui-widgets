@@ -7,6 +7,109 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.0.0-rc.7] - 2026-11-27
+
+Seventh release candidate for `1.0.0`. Three changes break an existing
+integration: the standalone piece elements and their types drop "compact"
+from their names, `taxonomy-field-focus-request` sends `fieldIds` instead of
+`fieldId`, and `x-uipath-suggested-currencies` is no longer read. Read
+**Changed** and **Removed** before upgrading. The new options are opt-in.
+Some UI changes by default: a field's corner marker opens its warning on
+hover and focus, a click anywhere in a field's name area selects it, and the
+document viewer's floating controls are smaller.
+
+> 🚀 This is a **release candidate**. Please report any issues before the
+> stable release.
+
+### Added
+
+- `documentViewerOptions.floatingButtonsOptions.hideZoom`, `hideRotate` and
+  `hidePageNavigation` hide the document viewer's zoom buttons, its
+  rotate-page button and its page navigator. `hideZoom` and `hideRotate` also
+  turn off the matching keyboard shortcuts.
+- `DisplayMode: 'modern'` is part of the published types, and the
+  fields-form, table-editor and doc-type-field elements render the modern
+  display mode when given it. Any other `DisplayMode`, `'classic'` included,
+  still renders compact on those elements. Elements linked by `instance-id`
+  share one `DisplayMode`, so give them all the same value.
+- `x-uipath-currency` at the root of an IXP taxonomy, next to `$defs`, as
+  `{ "options": [...], "restrictToOptions": true }`. It applies to every
+  monetary (`format: "monetary"`) field. In compact and modern modes the
+  currency box offers `options` while editing. With `restrictToOptions` set,
+  a value whose currency is missing or not an option is flagged invalid until
+  one is picked. Without it, or without options, any currency is accepted.
+- With `EnablePredictionDiff` on, hovering or clicking the predicted value
+  highlights its reference in the document.
+- Translations refreshed from the localization pipeline across all
+  supported locales.
+
+### Changed
+
+- **Breaking:** the standalone piece elements and their types no longer
+  carry "compact", since they render compact and modern. No alias is kept;
+  rename every tag and type reference.
+
+  | Before | After |
+  | --- | --- |
+  | `ui-du-compact-fields-form-standalone-wc-element` | `ui-du-fields-form-standalone-wc-element` |
+  | `ui-du-compact-table-editor-standalone-wc-element` | `ui-du-table-editor-standalone-wc-element` |
+  | `ui-du-compact-business-rules-standalone-wc-element` | `ui-du-business-rules-panel-standalone-wc-element` |
+  | `ui-du-compact-doc-type-field-standalone-wc-element` | `ui-du-document-type-field-standalone-wc-element` |
+  | `ICompactFieldsFormStandaloneWc…` | `IFieldsFormStandaloneWc…` |
+  | `ICompactTableEditorStandaloneWc…` | `ITableEditorStandaloneWc…` |
+  | `ICompactBusinessRulesStandaloneWc…` | `IBusinessRulesPanelStandaloneWc…` |
+  | `ICompactDocTypeFieldStandaloneWc…` | `IDocumentTypeFieldStandaloneWc…` |
+
+  Each `-persistent-element` tag and `IPersistent…` type follows the same rule.
+
+- **Breaking:** `taxonomy-field-focus-request` sends `fieldIds` (an array)
+  instead of `fieldId`. Read the last id for the field.
+- `<ui-du-document-viewer-standalone-wc-element>` and its persistent variant
+  are no longer deprecated and stay in this package. Use them for a viewer
+  linked to the other elements of this package through `instance-id`, or one
+  that highlights fields from `taxonomy` and `extractionResult`.
+  [`@uipath/du-document-viewer-wc`](https://www.npmjs.com/package/@uipath/du-document-viewer-wc)
+  remains the viewer on its own, linked by the host through content
+  references.
+- A field's corner marker opens its warning as soon as the pointer or keyboard
+  focus reaches it, in the same popover as field groups, rows and tables, with
+  the *Edit instructions* link when `options.intendedUse` is
+  `'document-annotation'`. The table-editor element now sends
+  `taxonomy-field-focus-request` too, from a table cell's marker.
+- With `EnablePredictionDiff` on, a value whose reference differs from the
+  prediction but whose value matches gets no corner marker, does not flag its
+  field group, row or table, and its crop popover shows no predicted
+  reference.
+- In compact and modern display modes, clicking anywhere in a field's or field
+  group's name area selects it, not only the name text.
+- The document viewer's floating controls (its buttons, search box and
+  language select) are 32 px tall instead of 48 px, so they cover less of the
+  document, and a click on the edge of one button no longer lands on its
+  neighbour.
+- The bundle is smaller: pdf.js, which the element loads at run time from its
+  static assets, is no longer also bundled into it, and neither are the
+  sign-in and animation libraries it did not use. Popovers skip their open and
+  close animation when the user prefers reduced motion.
+
+### Removed
+
+- `x-uipath-suggested-currencies` is no longer read. Move its list to
+  `x-uipath-currency.options`.
+
+### Fixed
+
+- When pdf.js cannot be loaded (a 404, a Content Security Policy block or a
+  network error), the document viewer shows its load error with a *Retry*
+  button instead of loading forever, and *Retry* tries again. A host page's
+  own `window.pdfjsLib` is handed back as soon as pdf.js has loaded, instead
+  of when the last element on the page is destroyed.
+- Screen readers announce the separator between the fields panel and the
+  document as "Resize fields and document panels", with its position in
+  percent and an arrow-key hint, where they read a width in pixels with no
+  name.
+- Text that is not translated into the selected language yet shows in English,
+  where some of it showed its translation key.
+
 ## [1.0.0-rc.6] - 2026-11-17
 
 Sixth release candidate for `1.0.0`. No element tag, input, event or

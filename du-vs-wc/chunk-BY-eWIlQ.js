@@ -1,0 +1,1 @@
+import"./chunk-D0wQo0gH.js";var i=`Gibraltar`;var e=[{regionCode:`00`,regionName:``,city:`Gibraltar`,aliases:`Gibraltaro;Gibraltaras`}];var o={countryName:i,records:e};export{i as countryName,o as default,e as records};

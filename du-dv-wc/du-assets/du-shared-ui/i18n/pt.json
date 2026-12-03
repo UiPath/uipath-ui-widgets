@@ -72,6 +72,8 @@
   "PDF_SEARCH_BOX_MOVE_TO_PREVIOUS" : "Mover para o resultado da pesquisa anterior",
   "PDF_VIEWER_CLEAR_ANCHOR_SELECTION" : "Limpar âncoras",
   "PDF_VIEWER_CLEAR_ANCHOR_SELECTION_TOOLTIP" : "Limpar destino e âncoras",
+  "PDF_VIEWER_DOWNLOAD_DOCUMENT" : "Download Document",
+  "PDF_VIEWER_DOWNLOAD_DOCUMENT_FAILED" : "Não foi possível transferir o documento.",
   "PDF_VIEWER_SEARCH_TOOLTIP" : "Executar uma pesquisa de texto no documento",
   "TAXO_ADD_REPORT_AS_EXCEPTION_REASON_ERROR" : "Erro ao adicionar um novo motivo",
   "TAXO_BUSINESS_CRITICALITY_MUST" : "Must",

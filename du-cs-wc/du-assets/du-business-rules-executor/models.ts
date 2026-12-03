@@ -27,6 +27,13 @@ export interface IRuleResult {
 export interface IRuleResultDTO {
     IsValid: boolean;
     Rule: IRuleDTO;
+    Operands?: IEvaluatedOperandDTO[] | null;
+}
+
+export interface IEvaluatedOperandDTO {
+    Expression: string;
+    Kind: 'Field' | 'Sum';
+    Value: string;
 }
 
 export interface IFieldValue {

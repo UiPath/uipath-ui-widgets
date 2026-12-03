@@ -72,6 +72,8 @@
   "PDF_SEARCH_BOX_MOVE_TO_PREVIOUS" : "Zum vorherigen Suchergebnis wechseln",
   "PDF_VIEWER_CLEAR_ANCHOR_SELECTION" : "Anker löschen",
   "PDF_VIEWER_CLEAR_ANCHOR_SELECTION_TOOLTIP" : "Ziel und Anker löschen",
+  "PDF_VIEWER_DOWNLOAD_DOCUMENT" : "Download Document",
+  "PDF_VIEWER_DOWNLOAD_DOCUMENT_FAILED" : "Das Dokument konnte nicht heruntergeladen werden.",
   "PDF_VIEWER_SEARCH_TOOLTIP" : "Textsuche im Dokument durchführen",
   "TAXO_ADD_REPORT_AS_EXCEPTION_REASON_ERROR" : "Fehler beim Hinzufügen eines neuen Grunds",
   "TAXO_BUSINESS_CRITICALITY_MUST" : "MUST",

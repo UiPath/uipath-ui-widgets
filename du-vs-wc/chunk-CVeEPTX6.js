@@ -1,0 +1,1 @@
+import"./chunk-D0wQo0gH.js";var i=`Saint Martin`;var r=[{regionCode:`00`,regionName:``,city:`Marigot`,aliases:``},{regionCode:`00`,regionName:``,city:`Grand-Case`,aliases:``}];var o={countryName:i,records:r};export{i as countryName,o as default,r as records};

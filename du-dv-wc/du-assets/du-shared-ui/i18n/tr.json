@@ -72,6 +72,8 @@
   "PDF_SEARCH_BOX_MOVE_TO_PREVIOUS" : "Önceki arama sonucuna taşı",
   "PDF_VIEWER_CLEAR_ANCHOR_SELECTION" : "Bağlayıcıları temizle",
   "PDF_VIEWER_CLEAR_ANCHOR_SELECTION_TOOLTIP" : "Hedefi ve bağlayıcıları temizle",
+  "PDF_VIEWER_DOWNLOAD_DOCUMENT" : "Download Document",
+  "PDF_VIEWER_DOWNLOAD_DOCUMENT_FAILED" : "Belge indirilemedi.",
   "PDF_VIEWER_SEARCH_TOOLTIP" : "Belgede metin araması yap",
   "TAXO_ADD_REPORT_AS_EXCEPTION_REASON_ERROR" : "Yeni bir neden eklenirken hata oluştu",
   "TAXO_BUSINESS_CRITICALITY_MUST" : "Zorunlu",

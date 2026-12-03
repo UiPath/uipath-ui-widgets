@@ -21,5 +21,7 @@
     "DU_WC_BUG_REPORT_ONBOARDING_DRAG_HINT": "Drag the button to move it anywhere on screen.",
     "DU_WC_BUG_REPORT_ONBOARDING_GOT_IT": "Got it",
     "DU_WC_BUG_REPORT_ONBOARDING_TEXT": "Reports from this view go straight to the UiPath engineering team. We don't reply individually, but if we can fix it you'll see the change in a future build.",
-    "DU_WC_BUG_REPORT_ONBOARDING_TITLE": "Experiencing a technical issue that blocks your progress?"
+    "DU_WC_BUG_REPORT_ONBOARDING_TITLE": "Experiencing a technical issue that blocks your progress?",
+    "DU_WC_DRAFT_SAVE_FAILED": "Your draft couldn't be saved. Try again.",
+    "DU_WC_PROCESSED_DOCUMENT_INVALID": "Invalid processed document: {{reason}}"
 }

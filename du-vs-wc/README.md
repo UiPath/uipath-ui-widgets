@@ -163,7 +163,7 @@ them to resolve to anything other than `any`.
 
 ### Supplying an IXP extraction
 
-The validation-station, compact fields-form, table-editor and document-viewer
+The validation-station, fields-form, table-editor and document-viewer
 elements also accept a document in the IXP representation: `taxonomy` as an
 `IXPTaxonomy` (the output JSON Schema) and `extractionResult` as an `IXPReviewedExtraction` (the extracted
 `output`, an `attribution` map keyed by JSON Pointer, and optional
@@ -185,6 +185,23 @@ plus the page's `pageWidth` and `pageHeight`. When any source carries
 only the deprecated `boundingBoxes`, on a 0–1000 grid, is located against
 `dom` instead, so it waits for it.
 
+The taxonomy can set the currencies of its monetary (`format: "monetary"`)
+fields with `x-uipath-currency` at its root, next to `$defs`. In compact and
+modern display modes the currency box offers `options` while editing. With
+`restrictToOptions` set, a value whose currency is missing or not one of the
+options is invalid until one is picked; without it, any currency is accepted.
+
+```json
+{
+    "type": "object",
+    "properties": {
+        "Total Amount": { "x-uipath-field-id": "total-amount", "$ref": "#/$defs/ft-monetary-quantity" }
+    },
+    "$defs": { "ft-monetary-quantity": { "type": ["string", "null"], "format": "monetary" } },
+    "x-uipath-currency": { "options": ["USD", "EUR"], "restrictToOptions": true }
+}
+```
+
 Such a document saves back in the representation it arrived in:
 `saveValidatedDataRequest`'s `validatedData` is then an `IXPExtraction` — no
 `confirmations`, since a submit confirms every value — rather than an
@@ -205,7 +222,7 @@ the IXP extraction with the current `confirmations`. The document-viewer
 element only displays the document: it takes the same two inputs and emits no
 extraction.
 
-The compact fields-form and table-editor elements have no document, so they
+The fields-form and table-editor elements have no document, so they
 do not support an IXP extraction whose sources cite by `boundingBoxes` alone:
 those boxes can only be located in the document, and such an extraction does
 not load. An extraction whose sources carry `references` loads without one.
@@ -268,7 +285,7 @@ its `FeatureCustomization` member, typed `IFeatureCustomization`. A supplied
 | `DisableAnchorSelectionMode` | Anchor selection is disabled unless you set this flag to `false` explicitly — an absent flag disables it too. Enabled, it shows the anchor icon on fields whose only edit reference is an anchor, and adds the viewer's Anchor tool on the validation-station element. | both | validation-station, fields-form |
 | `FieldsValidationConfidence` | Seeds the classic fields form's confidence-threshold slider once on first load, as a percentage from 0 to 100 (`null` or `0` seeds nothing); the user can move the threshold afterwards. | classic | validation-station |
 | `EnableRTLFeatures` | When `true`, adds a text-direction toggle and a "reverse words" action to the value and table-cell action menus, for right-to-left text extracted in the wrong order. | both | validation-station, fields-form, table-editor |
-| `DisplayMode` | Chooses which shell the validation-station element renders. Only that element reads it — every other element always renders compact. Omitted, it keeps the compact default; `'classic'` selects the classic shell. | selects the mode | validation-station |
+| `DisplayMode` | Chooses which shell the element renders. Omitted, it keeps the compact default; `'modern'` selects the modern shell; `'classic'` selects the classic shell on the validation-station element only. The fields-form, table-editor and doc-type-field elements render modern for `'modern'` and compact for anything else; every other element always renders compact. Elements linked by `instance-id` share this setting, so give them the same `DisplayMode`. | selects the mode | validation-station, fields-form, table-editor, doc-type-field |
 | `TextOnlyMode` | When `true`, the document viewer skips the page image and runs text-only, with no token creation on the canvas; the document-viewer element ignores the flag and derives text-only mode from the content inputs it was given. | both | validation-station |
 | `HideConfirmationCheckboxes` | When `true`, hides the per-value, per-row and per-cell confirmation checkboxes. Purely visual — the confirmation state and the submit flow are unchanged. | compact | validation-station, fields-form, table-editor |
 | `HideHighlightRow` | When `true`, hides the "Highlight instance" action from the menu of each field group row in the fields list. In read-only mode a row shows no menu either way. The table editors keep their own "Highlight row" action. | compact | validation-station, fields-form |
@@ -320,9 +337,12 @@ el.options = {
 `floatingButtonsOptions` hides individual viewer controls:
 `hideTextView`, `hideInteractionTypeButton`, `hideSwitchPanelSidesButton`,
 `hideKeyboardShortcutsButton`, `hideSearch`, `hideExtractedTokensToggle`
-(also disables its keyboard shortcut) and `hideLanguageSelect` (removes the
+(also disables its keyboard shortcut), `hideLanguageSelect` (removes the
 dropdown, where the `DisableLanguageSelection` customization only disables
-it). `defaultInteractionType` picks the selection mode the viewer starts in.
+it), `hideZoom` (the zoom-in, zoom-out and reset-zoom buttons and their
+keyboard shortcuts), `hideRotate` (the rotate-page button and its keyboard
+shortcut) and `hidePageNavigation` (the page navigator).
+`defaultInteractionType` picks the selection mode the viewer starts in.
 `showDownloadButton` is the one switch that adds a control: a "Download
 document" menu entry that saves the original file the viewer was given. It is
 off unless the host sets it, and stays hidden for a text-only document.
@@ -365,15 +385,18 @@ el.addEventListener('ui-du-vs-wc-message', (e: CustomEvent<IVsWcMessage>) => {
         case 'taxonomy-field-focus-request':
             // The "Edit instructions" link on a prediction-diff warning:
             // focus this field in your taxonomy definition view.
-            focusTaxonomyField(e.detail.documentTypeId, e.detail.fieldId);
+            focusTaxonomyField(e.detail.documentTypeId, e.detail.fieldIds);
             break;
     }
 });
 ```
 
-`taxonomy-field-focus-request` is published by the validation-station and
-compact fields-form elements, not by the table editor, and only when
-`options.intendedUse` is `'document-annotation'`.
+`taxonomy-field-focus-request` is published by the validation-station,
+fields-form and table-editor elements, and only when
+`options.intendedUse` is `'document-annotation'`. `detail.fieldIds` lists the
+taxonomy ids from the outermost field group or table down to the field,
+document type excluded; for an IXP taxonomy each is the property's
+`x-uipath-field-id` or `x-uipath-field-group-id`.
 
 `detail.instanceId` tells instances apart when several elements share a
 listener.

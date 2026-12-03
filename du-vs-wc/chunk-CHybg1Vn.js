@@ -1,0 +1,1 @@
+import"./chunk-D0wQo0gH.js";var r=`Turks and Caicos Islands`;var a=[{regionCode:`00`,regionName:``,city:`Cockburn Town`,aliases:``},{regionCode:`00`,regionName:``,city:`Cockburn Harbour`,aliases:``}];var n={countryName:r,records:a};export{r as countryName,n as default,a as records};
