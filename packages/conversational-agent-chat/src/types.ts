@@ -1,4 +1,5 @@
 import {
+  type ApChatTheme,
   type AutopilotChatAllowedAttachments,
   AutopilotChatMode,
   type AutopilotChatRenderer,
@@ -25,6 +26,8 @@ export type Locale =
   | "zh-CN"
   | "zh-TW"
   | "keys";
+
+export type Theme = ApChatTheme;
 
 export interface OverrideLabels {
   title?: string;
@@ -88,7 +91,7 @@ export interface ConversationalAgentChatProps {
    */
   externalUserId?: string;
   locale?: Locale;
-  theme?: "light" | "dark" | "light-hc" | "dark-hc";
+  theme?: Theme;
   mode?: AutopilotChatMode;
   /**
    * Apollo chat renderer. Defaults to "material"; "wind" is being evaluated.
@@ -174,7 +177,7 @@ export interface AgentSummary {
 export interface ConversationalAgentPickerChatProps {
   sdk: UiPath;
   locale?: Locale;
-  theme?: "light" | "dark" | "light-hc" | "dark-hc";
+  theme?: Theme;
   readOnly?: boolean;
   overrideLabels?: OverrideLabels;
   onAgentSelected?: (agent: AgentSummary) => void;
