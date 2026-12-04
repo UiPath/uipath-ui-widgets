@@ -12,6 +12,7 @@ export type {
   ConversationalAgentPickerChatProps,
   Locale,
   OverrideLabels,
+  Theme,
 } from "./types";
 export type { ConversationJobStartOverrides } from "@uipath/uipath-typescript/conversational-agent";
 export { AgentSchemaForm } from "./components/AgentSchemaForm";

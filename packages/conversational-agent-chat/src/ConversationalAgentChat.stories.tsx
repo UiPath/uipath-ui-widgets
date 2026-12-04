@@ -232,7 +232,14 @@ function App() {
     theme: {
       description: "Visual theme for the chat UI",
       control: "select",
-      options: ["light", "dark", "light-hc", "dark-hc"],
+      options: [
+        "light",
+        "dark",
+        "light-hc",
+        "dark-hc",
+        "future-light",
+        "future-dark",
+      ],
     },
     mode: {
       description: "Chat layout mode",

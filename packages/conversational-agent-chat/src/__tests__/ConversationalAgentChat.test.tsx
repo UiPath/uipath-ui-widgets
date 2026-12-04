@@ -971,6 +971,18 @@ describe("ConversationalAgentChat", () => {
     );
   });
 
+  it("should pass a Modern theme to ApChat", async () => {
+    render(<ConversationalAgentChat {...defaultProps} theme="future-light" />);
+
+    await waitFor(
+      () => {
+        const apChat = screen.getByTestId("ap-chat");
+        expect(apChat).toHaveAttribute("data-theme", "future-light");
+      },
+      { timeout: 3000 },
+    );
+  });
+
   it("should pass custom theme to ApChat", async () => {
     render(<ConversationalAgentChat {...defaultProps} theme="dark" />);
 
@@ -998,6 +1010,10 @@ describe("ConversationalAgentChat", () => {
     rerender(<ConversationalAgentChat {...defaultProps} theme="light-hc" />);
     expect(themeRoot).toHaveClass("light-hc");
     expect(themeRoot).not.toHaveClass("dark");
+
+    rerender(<ConversationalAgentChat {...defaultProps} theme="future-dark" />);
+    expect(themeRoot).toHaveClass("future-dark");
+    expect(themeRoot).not.toHaveClass("light-hc");
   });
 
   it("should not set a theme class when theme is omitted, so the host's body theme applies", () => {
