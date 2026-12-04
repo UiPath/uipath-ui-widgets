@@ -82,12 +82,11 @@ const createMockChatService = () => {
 
 let mockChatService = createMockChatService();
 
-const createVideoAttachments = () => ({
+const createExtendedAttachments = () => ({
   ...DEFAULT_ALLOWED_ATTACHMENTS,
   types: {
     ...DEFAULT_ALLOWED_ATTACHMENTS.types,
-    "video/mp4": [".mp4"],
-    "video/quicktime": [".mov"],
+    "application/zip": [".zip"],
   },
   maxSize: 100 * 1024 * 1024,
 });
@@ -630,6 +629,15 @@ describe("ConversationalAgentChat", () => {
         "image/png": [".png"],
         "image/tiff": [".tiff"],
         "image/webp": [".webp"],
+        "video/mp4": [".mp4"],
+        "video/mpeg": [".mpeg", ".mpg"],
+        "video/quicktime": [".mov"],
+        "video/x-msvideo": [".avi"],
+        "video/x-flv": [".flv"],
+        "video/webm": [".webm"],
+        "video/x-ms-wmv": [".wmv"],
+        "video/3gpp": [".3gpp"],
+        "video/x-matroska": [".mkv"],
       },
       maxSize: 30 * 1024 * 1024,
     });
@@ -651,7 +659,7 @@ describe("ConversationalAgentChat", () => {
   });
 
   it("should forward the host's extended attachment config by reference", async () => {
-    const custom = createVideoAttachments();
+    const custom = createExtendedAttachments();
     render(
       <ConversationalAgentChat {...defaultProps} allowedAttachments={custom} />,
     );
@@ -5251,7 +5259,7 @@ describe("ConversationalAgentChat", () => {
         const pendingAgent = deferred<typeof agent>();
         mockGetById.mockReturnValue(pendingAgent.promise);
         const originalDefaults = structuredClone(DEFAULT_ALLOWED_ATTACHMENTS);
-        const custom = createVideoAttachments();
+        const custom = createExtendedAttachments();
         const { rerender } = render(
           <ConversationalAgentChat {...defaultProps} />,
         );
@@ -5275,7 +5283,7 @@ describe("ConversationalAgentChat", () => {
         );
         expect(DEFAULT_ALLOWED_ATTACHMENTS).toStrictEqual(originalDefaults);
         expect(DEFAULT_ALLOWED_ATTACHMENTS.types).not.toHaveProperty(
-          "video/mp4",
+          "application/zip",
         );
         expect(DEFAULT_ALLOWED_ATTACHMENTS.maxSize).toBe(30 * 1024 * 1024);
       });

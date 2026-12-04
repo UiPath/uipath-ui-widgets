@@ -11,7 +11,10 @@ describe("allowed attachment exports", () => {
     expect(DEFAULT_ALLOWED_ATTACHMENTS.types["application/pdf"]).toEqual([
       ".pdf",
     ]);
-    expect(DEFAULT_ALLOWED_ATTACHMENTS.types).not.toHaveProperty("video/mp4");
+    expect(DEFAULT_ALLOWED_ATTACHMENTS.types["video/mp4"]).toEqual([".mp4"]);
+    expect(DEFAULT_ALLOWED_ATTACHMENTS.types["video/quicktime"]).toEqual([
+      ".mov",
+    ]);
   });
 
   it("removes the previous attachment constant export", () => {

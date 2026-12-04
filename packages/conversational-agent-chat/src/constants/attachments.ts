@@ -2,7 +2,7 @@ import type { AutopilotChatAllowedAttachments } from "@uipath/apollo-react/mater
 
 /**
  * Default allowed attachment types and size constraints for the chat file upload.
- * Superset of all provider-supported formats from the Analyze Files tool.
+ * Covers the Analyze Files tool formats plus common video containers.
  * @see https://docs.uipath.com/agents/automation-cloud/latest/user-guide/analyze-files
  */
 export const DEFAULT_ALLOWED_ATTACHMENTS: AutopilotChatAllowedAttachments = {
@@ -26,6 +26,15 @@ export const DEFAULT_ALLOWED_ATTACHMENTS: AutopilotChatAllowedAttachments = {
     "image/png": [".png"],
     "image/tiff": [".tiff"],
     "image/webp": [".webp"],
+    "video/mp4": [".mp4"],
+    "video/mpeg": [".mpeg", ".mpg"],
+    "video/quicktime": [".mov"],
+    "video/x-msvideo": [".avi"],
+    "video/x-flv": [".flv"],
+    "video/webm": [".webm"],
+    "video/x-ms-wmv": [".wmv"],
+    "video/3gpp": [".3gpp"],
+    "video/x-matroska": [".mkv"],
   },
   maxSize: 30 * 1024 * 1024,
 };
