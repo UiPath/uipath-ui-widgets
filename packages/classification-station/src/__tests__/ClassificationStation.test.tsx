@@ -30,6 +30,18 @@ vi.mock("../saveClassificationUtil", () => ({
     mockSaveClassificationAsDraft(...args),
 }));
 
+const mockSubmitPd = vi.fn();
+const mockDraftPd = vi.fn();
+const mockExceptionPd = vi.fn();
+vi.mock("../processedDocument/save", () => ({
+  submitClassificationProcessedDocument: (...args: any[]) =>
+    mockSubmitPd(...args),
+  saveClassificationProcessedDocumentAsDraft: (...args: any[]) =>
+    mockDraftPd(...args),
+  reportClassificationProcessedDocumentException: (...args: any[]) =>
+    mockExceptionPd(...args),
+}));
+
 const mockTrackTelemetry = vi.fn();
 vi.mock("../utils/telemetryUtils", () => ({
   trackTelemetry: (...args: any[]) => mockTrackTelemetry(...args),
@@ -207,6 +219,7 @@ describe("ClassificationStation", () => {
     ],
     ["createNewDocType", "onCreateNewDocType", undefined],
     ["saveResult", "onSaveResult", { success: false, error: "Invalid" }],
+    ["resultChanged", "onResultChanged", { classificationResults: [] }],
   ])("reports %s through %s", (event, prop, detail) => {
     const handler = vi.fn();
     const { container } = render(
@@ -344,6 +357,122 @@ describe("ClassificationStation", () => {
       dispatch(element(container), "saveClassificationRequest", request);
       expect(first).not.toHaveBeenCalled();
       expect(second).toHaveBeenCalledWith(request);
+    });
+  });
+
+  describe("a Flow ProcessedDocument", () => {
+    const processedDocument = {
+      type: "Classification",
+      metadata: { pipelineRunId: "run-1", spanId: "span-1" },
+    } as any;
+    const exception = {
+      documentId: "run-1",
+      exceptionReport: { DocumentId: "run-1", Reason: "Unreadable" },
+    };
+
+    it("hands the payload to the artifact resolver", () => {
+      render(
+        <ClassificationStation
+          sdk={sdk}
+          processedDocument={processedDocument}
+        />,
+      );
+      expect(mockUseResolvedArtifacts.mock.calls[0][0]).toMatchObject({
+        sdk,
+        processedDocument,
+      });
+    });
+
+    it("records submits and drafts against the span, and passes the outcome", async () => {
+      const outcome = { success: true, processedDocument: { validated: 1 } };
+      mockSubmitPd.mockResolvedValue(outcome);
+      mockDraftPd.mockResolvedValue({ success: true });
+      const onSubmit = vi.fn();
+      const onSaveAsDraft = vi.fn();
+      const { container } = render(
+        <ClassificationStation<"ixp">
+          sdk={sdk}
+          processedDocument={processedDocument}
+          onSubmit={onSubmit}
+          onSaveAsDraft={onSaveAsDraft}
+        />,
+      );
+      dispatch(element(container), "saveClassificationRequest", request);
+      dispatch(element(container), "saveClassificationAsDraftRequest", request);
+
+      await waitFor(() =>
+        expect(onSubmit).toHaveBeenCalledWith(request, outcome),
+      );
+      await waitFor(() =>
+        expect(onSaveAsDraft).toHaveBeenCalledWith(request, { success: true }),
+      );
+      expect(mockSubmitPd).toHaveBeenCalledWith(
+        sdk,
+        processedDocument,
+        request,
+      );
+      expect(mockDraftPd).toHaveBeenCalledWith(sdk, processedDocument, request);
+      expect(mockSubmitClassification).not.toHaveBeenCalled();
+    });
+
+    it("records an exception report too, and passes its outcome", async () => {
+      mockExceptionPd.mockResolvedValue({ success: false, error: "403" });
+      const onReportException = vi.fn();
+      const { container } = render(
+        <ClassificationStation
+          sdk={sdk}
+          processedDocument={processedDocument}
+          onReportException={onReportException}
+        />,
+      );
+      dispatch(element(container), "saveExceptionReportRequest", exception);
+
+      await waitFor(() =>
+        expect(onReportException).toHaveBeenCalledWith(exception, {
+          success: false,
+          error: "403",
+        }),
+      );
+      expect(mockExceptionPd).toHaveBeenCalledWith(
+        sdk,
+        processedDocument,
+        exception,
+      );
+      expect(mockTrackTelemetry).toHaveBeenCalledWith(
+        "ClassificationStation.ExceptionRequest",
+        "ClassificationStation.Error",
+      );
+    });
+
+    it("saves through data when given both", async () => {
+      mockSubmitClassification.mockResolvedValue({ success: true });
+      const { container } = render(
+        <ClassificationStation
+          sdk={sdk}
+          {...({ data, processedDocument } as any)}
+        />,
+      );
+      dispatch(element(container), "saveClassificationRequest", request);
+      await waitFor(() => expect(mockSubmitClassification).toHaveBeenCalled());
+      expect(mockSubmitPd).not.toHaveBeenCalled();
+    });
+
+    it("hands everything to the host without an sdk", () => {
+      const onSubmit = vi.fn();
+      const onReportException = vi.fn();
+      const { container } = render(
+        <ClassificationStation<"ixp">
+          artifacts={mockArtifacts as any}
+          onSubmit={onSubmit}
+          onReportException={onReportException}
+        />,
+      );
+      dispatch(element(container), "saveClassificationRequest", request);
+      dispatch(element(container), "saveExceptionReportRequest", exception);
+      expect(onSubmit).toHaveBeenCalledWith(request);
+      expect(onReportException).toHaveBeenCalledWith(exception);
+      expect(mockSubmitPd).not.toHaveBeenCalled();
+      expect(mockExceptionPd).not.toHaveBeenCalled();
     });
   });
 });

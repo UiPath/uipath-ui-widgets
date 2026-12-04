@@ -1,10 +1,18 @@
-import type { IClassificationFormStandaloneWcJsxProps } from "@uipath/du-classification-station-wc";
+import type {
+  CsRepresentation,
+  IClassificationFormStandaloneWcJsxProps,
+} from "@uipath/du-classification-station-wc";
 import {
   CLASSIFICATION_DOCUMENT_VIEWER_TAG,
   CLASSIFICATION_FORM_TAG,
   convertToPersistentTag,
 } from "./loadClassificationStationWc.js";
-import { loadingFallback, renderWcElement, wcStyle } from "./renderWc.js";
+import {
+  classificationInputs,
+  loadingFallback,
+  renderWcElement,
+  wcStyle,
+} from "./renderWc.js";
 import {
   ClassificationStationLanguage,
   type ClassificationFormProps,
@@ -19,7 +27,8 @@ import { useWcReady } from "./useWcReady.js";
  *
  * Saves exactly as `ClassificationStation` does — the same callbacks, and the
  * same write-back to `ValidatedClassificationResultsPath` when it has `sdk` +
- * `data` naming a folder.
+ * `data` naming a folder, and to the producing span when it has `sdk` +
+ * `processedDocument`.
  *
  * Give it and a `ClassificationDocumentViewer` the same `instanceId` and they
  * work as one station: selecting a group or a page scrolls the viewer, words
@@ -28,9 +37,10 @@ import { useWcReady } from "./useWcReady.js";
  * with the same `artifacts`, so they mount together. On its own the form shows
  * a blank tile for each page.
  */
-export const ClassificationForm: React.FC<ClassificationFormProps> = ({
+export function ClassificationForm<R extends CsRepresentation = "du">({
   sdk,
   data,
+  processedDocument,
   artifacts: providedArtifacts,
   documentId: documentIdProp,
   instanceId,
@@ -45,10 +55,11 @@ export const ClassificationForm: React.FC<ClassificationFormProps> = ({
   className,
   style,
   ...callbacks
-}) => {
-  const { artifacts, error, documentId } = useResolvedArtifacts({
+}: ClassificationFormProps<R>) {
+  const { artifacts, error, documentId } = useResolvedArtifacts<R>({
     sdk,
     data,
+    processedDocument,
     artifacts: providedArtifacts,
     documentId: documentIdProp,
   });
@@ -63,11 +74,14 @@ export const ClassificationForm: React.FC<ClassificationFormProps> = ({
       ? convertToPersistentTag(CLASSIFICATION_DOCUMENT_VIEWER_TAG)
       : CLASSIFICATION_DOCUMENT_VIEWER_TAG,
   );
-  const ref = useClassificationWcRef({ sdk, data, ...callbacks }, persistent);
+  const ref = useClassificationWcRef<R>(
+    { sdk, data, processedDocument, ...callbacks },
+    persistent,
+  );
 
   if (error || !artifacts || !wcReady) return loadingFallback(error);
 
-  const props: IClassificationFormStandaloneWcJsxProps<"du"> = {
+  const props: IClassificationFormStandaloneWcJsxProps<R> = {
     className,
     style: wcStyle(style),
     // An attribute, set before the element connects: the element reads it once.
@@ -78,8 +92,7 @@ export const ClassificationForm: React.FC<ClassificationFormProps> = ({
     enableSaveAsDraft,
     options,
     dom: artifacts.dom,
-    docTypes: artifacts.docTypes,
-    classificationResults: artifacts.classificationResults,
+    ...classificationInputs<R>(artifacts),
     customizationInfo: artifacts.customizationInfo,
     // Last of the inputs: the element waits for it, so it mounts once with its
     // data in place.
@@ -89,4 +102,4 @@ export const ClassificationForm: React.FC<ClassificationFormProps> = ({
   };
 
   return renderWcElement(tag, props, ref);
-};
+}

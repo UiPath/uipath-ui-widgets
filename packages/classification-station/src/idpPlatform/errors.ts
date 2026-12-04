@@ -26,3 +26,18 @@ export function describeForHost(error: unknown): string {
     ? `${message}: ${error.detail}`
     : message;
 }
+
+/**
+ * A Flow run whose trace does not describe one readable digitized document.
+ * The message is the bare reason; each station words the refusal its own way.
+ */
+export class DigitizedDocumentRefusal extends Error {
+  constructor(readonly reason: string) {
+    super(reason);
+    this.name = "DigitizedDocumentRefusal";
+  }
+}
+
+export function refuseDigitizedDocument(reason: string): never {
+  throw new DigitizedDocumentRefusal(reason);
+}

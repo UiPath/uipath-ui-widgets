@@ -3,7 +3,11 @@ import type {
   IXPTaxonomy,
 } from "@uipath/du-validation-station-wc";
 import { isIXPExtraction, isIXPTaxonomy } from "../ixpUtil.js";
-import type { FeedbackAnchor, ProcessedDocument } from "./types.js";
+import {
+  type FeedbackAnchor,
+  IDP_EXTRACTION_FEEDBACK_TYPE,
+} from "../idpPlatform/index.js";
+import type { ProcessedDocument } from "./types.js";
 
 export function refuse(reason: string): never {
   throw new Error(`Cannot validate this ProcessedDocument: ${reason}.`);
@@ -50,7 +54,12 @@ export function validateProcessedDocument(
   return {
     taxonomy,
     extraction: result,
-    anchor: { traceId, spanId, folderKey },
+    anchor: {
+      traceId,
+      spanId,
+      folderKey,
+      feedbackType: IDP_EXTRACTION_FEEDBACK_TYPE,
+    },
     pipelineRunId,
   };
 }

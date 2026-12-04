@@ -1,4 +1,6 @@
 import type {
+  ClassificationResultOf,
+  CsRepresentation,
   DocumentViewerFloatingButtonsOptions,
   DocumentViewerOptions,
   IClassificationDocumentBoundsDTO,
@@ -15,6 +17,11 @@ import type {
   IFeatureCustomization,
   InteractionType,
   IReportAsExceptionDTO,
+  IXPClassificationAttribution,
+  IXPClassificationDocumentTypeOption,
+  IXPClassificationResult,
+  IXPClassificationSegment,
+  IXPClassificationTaxonomy,
   SplitClassification,
   SplitClassifications,
   WcTheme,
@@ -23,19 +30,26 @@ import type { CsContentValidationData } from "@uipath/du-utils";
 import type { UiPath } from "@uipath/uipath-typescript/core";
 import type { DuFramework } from "@uipath/uipath-typescript/document-understanding";
 import type { CSSProperties } from "react";
+import type { ProcessedDocument } from "./processedDocument/types.js";
 import type { SaveClassificationResult } from "./saveClassificationUtil.js";
 
 /**
- * The Classification Station save request, in the Document Understanding
- * representation — the only one this package reads and writes.
+ * The Classification Station save request, in representation `R`: `"du"`
+ * (the default) for the Document Understanding contracts, `"ixp"` for an IXP
+ * classification.
  */
-export type CsSaveClassificationRequest = ICsSaveClassificationRequest<"du">;
+export type CsSaveClassificationRequest<R extends CsRepresentation = "du"> =
+  ICsSaveClassificationRequest<R>;
 
 /** The draft counterpart of {@link CsSaveClassificationRequest}. */
-export type CsSaveClassificationAsDraftRequest =
-  ICsSaveClassificationAsDraftRequest<"du">;
+export type CsSaveClassificationAsDraftRequest<
+  R extends CsRepresentation = "du",
+> = ICsSaveClassificationAsDraftRequest<R>;
 
 export type {
+  // The representation type parameter and what it selects.
+  ClassificationResultOf,
+  CsRepresentation,
   // The bucket descriptor of a classification task, for self-fetching mode.
   CsContentValidationData,
   // `options.documentViewerOptions` and its members.
@@ -58,6 +72,12 @@ export type {
   IFeatureCustomization,
   InteractionType,
   IReportAsExceptionDTO,
+  // The IXP representation: the document types and the classification.
+  IXPClassificationAttribution,
+  IXPClassificationDocumentTypeOption,
+  IXPClassificationResult,
+  IXPClassificationSegment,
+  IXPClassificationTaxonomy,
   SaveClassificationResult,
   // Payload of `onSplitClassifications`.
   SplitClassification,
@@ -144,17 +164,47 @@ export interface CsDocumentArtifacts extends CsViewerArtifacts {
 }
 
 /**
- * Where a widget gets its document. Two mutually-exclusive modes:
+ * Everything the Classification Station needs to render one file in the IXP
+ * representation: the document types as an IXP classification schema and the
+ * classification as an IXP result, plus the document. What
+ * `fetchClassificationProcessedDocumentArtifacts` produces from a Flow
+ * `ProcessedDocument`; a host holding the pieces elsewhere can build one by
+ * hand. Pass it to `ClassificationStation<"ixp">` or `ClassificationForm<"ixp">`.
+ */
+export interface CsIxpDocumentArtifacts extends CsViewerArtifacts {
+  /** The IXP classification schema, whole — its `documentTypeName` options are the document types. */
+  docTypes: IXPClassificationTaxonomy;
+  /** The classification to load: the reviewer's saved one, else the classifier's. */
+  classificationResults: IXPClassificationResult;
+}
+
+/** The artifacts of representation `R`. */
+export type CsDocumentArtifactsOf<R extends CsRepresentation> = R extends "ixp"
+  ? CsIxpDocumentArtifacts
+  : CsDocumentArtifacts;
+
+/**
+ * Where a widget gets its document. Three modes:
  *
  * 1. **Pre-fetched** — pass `artifacts` (and usually `documentId`). No HTTP
  *    call is made.
  * 2. **Self-fetching** — pass `sdk` + `data`. The widget reads the artifacts
  *    from the bucket paths on `data`, scoped to the folder `data` names.
+ * 3. **Self-fetching, IXP** — pass `sdk` + `processedDocument`, a Flow IDP
+ *    classification node's output. The widget reads the document through the
+ *    run that produced it, and the review last saved against it.
  *
- * On a widget that saves, pass `artifacts` together with `sdk` + `data` to
- * skip the fetch but keep the built-in write-back.
+ * On a widget that saves, pass `artifacts` together with `sdk` + `data` (or
+ * `sdk` + `processedDocument`) to skip the fetch but keep the built-in
+ * write-back. `data` wins when both it and `processedDocument` are set.
+ *
+ * `R` is the representation: `"du"` (the default) takes `data`, `"ixp"` takes
+ * `processedDocument`.
  */
-export interface CsArtifactsSourceOf<A extends CsViewerArtifacts> {
+export interface CsArtifactsSourceOf<
+  A extends CsViewerArtifacts,
+  R extends CsRepresentation = "du",
+> {
   /** SDK instance — required for self-fetching mode. */
   sdk?: UiPath;
   /**
@@ -162,60 +212,91 @@ export interface CsArtifactsSourceOf<A extends CsViewerArtifacts> {
    * mode. Carries the bucket paths and the folder they live in (`FolderId` or
    * `FolderKey`).
    */
-  data?: CsContentValidationData;
+  data?: R extends "du" ? CsContentValidationData : never;
+  /**
+   * A Flow IDP classification node's output — required for IXP self-fetching
+   * mode. Only on `"ixp"` widgets.
+   */
+  processedDocument?: R extends "ixp" ? ProcessedDocument : never;
   /** Pre-fetched artifacts. When supplied, no fetch is performed. */
   artifacts?: A;
-  /** Document id. Falls back to `data.DocumentId`. */
+  /**
+   * Document id. Falls back to `data.DocumentId`, else the
+   * `processedDocument`'s `metadata.pipelineRunId`.
+   */
   documentId?: string;
 }
 
 /**
  * The data source of `ClassificationStation` and `ClassificationForm`, which
- * save to `ValidatedClassificationResultsPath` when given `sdk` + `data`.
+ * save to `ValidatedClassificationResultsPath` when given `sdk` + `data`, and
+ * record the review against the producing span when given `sdk` +
+ * `processedDocument`.
  */
-export type CsArtifactsSource = CsArtifactsSourceOf<CsDocumentArtifacts>;
+export type CsArtifactsSource<R extends CsRepresentation = "du"> =
+  CsArtifactsSourceOf<CsDocumentArtifactsOf<R>, R>;
 
 /**
  * The data source of `ClassificationDocumentViewer`, which needs only the
- * document. A full {@link CsDocumentArtifacts} works too.
+ * document, in either representation: `data`, or a `processedDocument` (of
+ * which it reads the document only). Full artifacts of either representation
+ * work too.
  */
-export type CsViewerArtifactsSource = CsArtifactsSourceOf<CsViewerArtifacts>;
+export type CsViewerArtifactsSource = CsArtifactsSourceOf<
+  CsViewerArtifacts,
+  CsRepresentation
+>;
 
 /**
  * The save flows `ClassificationStation` and `ClassificationForm` report.
  * Each always fires, and always carries the request the web component
  * produced.
  */
-export interface CsSaveCallbacks {
+export interface CsSaveCallbacks<R extends CsRepresentation = "du"> {
   /**
    * The user pressed **Save**, or a `save` command submitted. `result` is
    * present only when the widget persisted the classification itself, i.e.
-   * when it has `sdk` + `data` naming a folder. Otherwise the write-back is
-   * yours — the exported `submitClassification` does what the widget would
-   * have done.
+   * when it has `sdk` + `data` naming a folder, or `sdk` +
+   * `processedDocument`. Otherwise the write-back is yours — the exported
+   * `submitClassification` (bucket-backed file) and
+   * `submitClassificationProcessedDocument` (Flow document) do what the
+   * widget would have done.
+   *
+   * For a `processedDocument`, `result.processedDocument` is the validated
+   * document — the payload with its `result` replaced by
+   * `request.classification`: complete the task with it, verbatim, whatever
+   * `result.success` says.
    *
    * Completing the Action Center task is always the host's.
    */
   onSubmit?: (
-    request: CsSaveClassificationRequest,
+    request: CsSaveClassificationRequest<R>,
     result?: SaveClassificationResult,
   ) => void;
   /**
    * The user pressed **Save as draft**, or a `save` command with
    * `{ validate: false }` ran. Same contract as
-   * {@link CsSaveCallbacks.onSubmit}; the host-side equivalent is
-   * `saveClassificationAsDraft`.
+   * {@link CsSaveCallbacks.onSubmit}; the host-side equivalents are
+   * `saveClassificationAsDraft` and `saveClassificationProcessedDocumentAsDraft`.
    */
   onSaveAsDraft?: (
-    request: CsSaveClassificationAsDraftRequest,
+    request: CsSaveClassificationAsDraftRequest<R>,
     result?: SaveClassificationResult,
   ) => void;
   /**
    * The user reported the file as an exception. The reason lives at
-   * `request.exceptionReport.Reason`. The widget never persists this one: route
-   * it yourself, typically via `OrchestratorDuModule.submitExceptionReport(...)`.
+   * `request.exceptionReport.Reason`.
+   *
+   * Given `sdk` + `processedDocument`, the widget records the rejection and
+   * passes the outcome as `result` (host-side:
+   * `reportClassificationProcessedDocumentException`). Otherwise there is no
+   * `result` and the host owns it, typically via
+   * `OrchestratorDuModule.submitExceptionReport(...)`.
    */
-  onReportException?: (request: ICsSaveExceptionReportRequest) => void;
+  onReportException?: (
+    request: ICsSaveExceptionReportRequest,
+    result?: SaveClassificationResult,
+  ) => void;
 }
 
 /**
@@ -223,7 +304,9 @@ export interface CsSaveCallbacks {
  * save flows. Mirrors the rest of the web component's
  * `IClassificationStationStandaloneWcEventMap`.
  */
-export interface ClassificationStationEventProps {
+export interface ClassificationStationEventProps<
+  R extends CsRepresentation = "du",
+> {
   /**
    * The classification has loaded — in the full station, once its document
    * viewer is ready too. Fires once per document.
@@ -253,6 +336,11 @@ export interface ClassificationStationEventProps {
    * save callbacks fire as well when the save goes ahead.
    */
   onSaveResult?: (result: ICsSaveResult) => void;
+  /**
+   * The classification as **Save as draft** would send it. Fires on load and
+   * on every change, only while `options.emitResultChanges` is on.
+   */
+  onResultChanged?: (classification: ClassificationResultOf<R>) => void;
 }
 
 /** Presentation props every Classification Station widget takes. */
@@ -281,12 +369,12 @@ export interface CsCommonProps {
  * What `ClassificationStation` and `ClassificationForm` share: the
  * classification editing, its commands and its events.
  */
-export interface CsClassificationProps
+export interface CsClassificationProps<R extends CsRepresentation = "du">
   extends
-    CsArtifactsSource,
+    CsArtifactsSource<R>,
     CsCommonProps,
-    CsSaveCallbacks,
-    ClassificationStationEventProps {
+    CsSaveCallbacks<R>,
+    ClassificationStationEventProps<R> {
   /** Render without editing affordances. @default false */
   isReadonly?: boolean;
   /** Offer a **Save as draft** action. @default true */
@@ -313,8 +401,8 @@ export interface CsViewerRenderingProps {
 }
 
 /** Props for `ClassificationStation`. See {@link CsArtifactsSource} for the data modes. */
-export interface ClassificationStationProps
-  extends CsClassificationProps, CsViewerRenderingProps {}
+export interface ClassificationStationProps<R extends CsRepresentation = "du">
+  extends CsClassificationProps<R>, CsViewerRenderingProps {}
 
 /**
  * Linking props for the two halves of the station. Give a
@@ -334,8 +422,8 @@ export interface CsLinkProps {
  * Props for `ClassificationForm` — the classified groups, their pages and the
  * save actions, without the document viewer.
  */
-export interface ClassificationFormProps
-  extends CsClassificationProps, CsLinkProps {}
+export interface ClassificationFormProps<R extends CsRepresentation = "du">
+  extends CsClassificationProps<R>, CsLinkProps {}
 
 /** The events of `ClassificationDocumentViewer`. */
 export interface ClassificationDocumentViewerEventProps {

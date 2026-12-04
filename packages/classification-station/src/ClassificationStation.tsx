@@ -1,9 +1,17 @@
-import type { IClassificationStationStandaloneWcJsxProps } from "@uipath/du-classification-station-wc";
+import type {
+  CsRepresentation,
+  IClassificationStationStandaloneWcJsxProps,
+} from "@uipath/du-classification-station-wc";
 import {
   CLASSIFICATION_STATION_TAG,
   convertToPersistentTag,
 } from "./loadClassificationStationWc.js";
-import { loadingFallback, renderWcElement, wcStyle } from "./renderWc.js";
+import {
+  classificationInputs,
+  loadingFallback,
+  renderWcElement,
+  wcStyle,
+} from "./renderWc.js";
 import {
   ClassificationStationLanguage,
   type ClassificationStationProps,
@@ -17,8 +25,10 @@ import { useWcReady } from "./useWcReady.js";
  * document viewer and the split/classify form, for a reviewer to confirm or
  * correct how a file was split into documents and which type each one is.
  *
- * Takes its file pre-fetched (`artifacts`) or self-fetched from the bucket
- * paths on `data` (`sdk` + `data`) — see {@link CsArtifactsSource}. Reports
+ * Takes its file pre-fetched (`artifacts`), self-fetched from the bucket
+ * paths on `data` (`sdk` + `data`), or self-fetched through the Flow run that
+ * produced a `processedDocument` (`sdk` + `processedDocument`, on
+ * `ClassificationStation<"ixp">`) — see {@link CsArtifactsSource}. Reports
  * every event in the element's `IClassificationStationStandaloneWcEventMap`:
  * the save flows through {@link CsSaveCallbacks}, the rest through
  * {@link ClassificationStationEventProps}.
@@ -26,9 +36,10 @@ import { useWcReady } from "./useWcReady.js";
  * For a layout of your own, render its two halves instead:
  * `ClassificationForm` and `ClassificationDocumentViewer`.
  */
-export const ClassificationStation: React.FC<ClassificationStationProps> = ({
+export function ClassificationStation<R extends CsRepresentation = "du">({
   sdk,
   data,
+  processedDocument,
   artifacts: providedArtifacts,
   documentId: documentIdProp,
   theme = "light",
@@ -44,10 +55,11 @@ export const ClassificationStation: React.FC<ClassificationStationProps> = ({
   className,
   style,
   ...callbacks
-}) => {
-  const { artifacts, error, documentId } = useResolvedArtifacts({
+}: ClassificationStationProps<R>) {
+  const { artifacts, error, documentId } = useResolvedArtifacts<R>({
     sdk,
     data,
+    processedDocument,
     artifacts: providedArtifacts,
     documentId: documentIdProp,
   });
@@ -56,11 +68,14 @@ export const ClassificationStation: React.FC<ClassificationStationProps> = ({
     : CLASSIFICATION_STATION_TAG;
   // Gate on the tag actually rendered, not always the base one.
   const wcReady = useWcReady(tag);
-  const ref = useClassificationWcRef({ sdk, data, ...callbacks }, persistent);
+  const ref = useClassificationWcRef<R>(
+    { sdk, data, processedDocument, ...callbacks },
+    persistent,
+  );
 
   if (error || !artifacts || !wcReady) return loadingFallback(error);
 
-  const props: IClassificationStationStandaloneWcJsxProps<"du"> = {
+  const props: IClassificationStationStandaloneWcJsxProps<R> = {
     className,
     style: wcStyle(style),
     theme,
@@ -73,8 +88,7 @@ export const ClassificationStation: React.FC<ClassificationStationProps> = ({
     dom: artifacts.dom,
     text: artifacts.text,
     original: artifacts.original,
-    docTypes: artifacts.docTypes,
-    classificationResults: artifacts.classificationResults,
+    ...classificationInputs<R>(artifacts),
     customizationInfo: artifacts.customizationInfo,
     // Last on purpose: the element shows an idle screen until `documentId`
     // arrives, so assigning it after every data input mounts the station once,
@@ -87,4 +101,4 @@ export const ClassificationStation: React.FC<ClassificationStationProps> = ({
   };
 
   return renderWcElement(tag, props, ref);
-};
+}

@@ -637,7 +637,7 @@ What it does need is the package copied into `public/`, which Vite serves verbat
     "prebuild": "npm run stage-du-wc"
   },
   "devDependencies": {
-    "@uipath/du-validation-station-wc": "1.0.0-rc.7"
+    "@uipath/du-validation-station-wc": "1.0.0-rc.8"
   }
 }
 ```
@@ -671,11 +671,30 @@ so `includeFonts: true` against one of those links the Apollo fonts too.
 - **CSP.** Serving from your own origin needs no more than `script-src 'self'`. A separate origin must be added to `script-src` and `style-src`, and note that the loader offers no Subresource Integrity hook — self-hosting avoids that exposure entirely.
 - **Version skew.** The URL decides which web component version actually runs, and it is not checked against the installed `@uipath/du-validation-station-wc`. Keep the hosted copy in step with the version this package's types are built against.
 
-## Web component 1.0.0-rc.7
+## Web component 1.0.0-rc.8
 
-The widgets now render `@uipath/du-validation-station-wc` `1.0.0-rc.7`. Keep the
-hosted copy in step (see _Version skew_ above). rc.7 renames four
-subcomponents and changes one message; read **From rc.7** before upgrading.
+The widgets now render `@uipath/du-validation-station-wc` `1.0.0-rc.8`. Keep the
+hosted copy in step (see _Version skew_ above). rc.8 keeps rc.7's tags, inputs
+and events, but turns two compact-mode features on by default. rc.7 renamed four
+subcomponents and changed one message; read **From rc.7** if you are upgrading
+from an earlier version.
+
+From rc.8:
+
+- **Frozen table columns are on by default** in the compact table editor
+  (`TableEditor`).
+- **`EnableFieldGroupTableView` is on by default.** A field group whose fields
+  are all simple fields gets the table toggle on its header, and a taxonomy
+  that opens a group as a table is honoured, without setting the flag. Set
+  `FeatureCustomization.EnableFieldGroupTableView: false` in
+  `customizationInfo` to keep the previous behaviour.
+- **`HideConfirmationCheckboxes` hides more.** It also hides the field filter
+  bar's "X of Y confirmed" counter and the _Hide fields_ menu's confirmed
+  entry. A confirmed filter the user had turned on stops filtering while the
+  flag is on, and applies again once it is off.
+- **Fixed:** a document page that fails to draw (an expired or unauthorised
+  image URL, an undecodable image, a PDF page that fails to render) shows the
+  page error with a working Retry button instead of an empty page.
 
 From rc.7:
 
