@@ -5,31 +5,14 @@ import type {
 } from "@uipath/du-validation-station-wc";
 import type { UiPath } from "@uipath/uipath-typescript/core";
 import type { SaveValidatedDataResult } from "../saveValidatedDataUtil.js";
-import { describeForHost } from "./errors.js";
 import { validateProcessedDocument } from "./payload.js";
-import { createPlatformClient } from "./platformClient.js";
+import { describeForHost, recordFeedback } from "../idpPlatform/index.js";
 import {
   toValidatedProcessedDocument,
   type ValidatedProcessedDocument,
 } from "./review.js";
 import type { FeedbackWrite, ProcessedDocument } from "./types.js";
 
-// Saves for one span run one at a time: find-then-create is not atomic, so two
-// quick saves would otherwise both find no record and both create one.
-const savesBySpan = new Map<string, Promise<unknown>>();
-
-function oneAtATime<T>(key: string, task: () => Promise<T>): Promise<T> {
-  const next = (savesBySpan.get(key) ?? Promise.resolve()).then(task, task);
-  savesBySpan.set(key, next);
-  const release = () => {
-    if (savesBySpan.get(key) === next) savesBySpan.delete(key);
-  };
-  next.then(release, release);
-  return next;
-}
-
-// Edits the span's newest record, or creates one, so the widget and a host
-// saving outside it always land on the record the next load reopens.
 async function recordReview(
   sdk: UiPath,
   processedDocument: ProcessedDocument,
@@ -37,14 +20,7 @@ async function recordReview(
 ): Promise<SaveValidatedDataResult> {
   try {
     const { anchor } = validateProcessedDocument(processedDocument);
-    const body = write();
-    const client = createPlatformClient(sdk);
-    await oneAtATime(`${anchor.traceId}/${anchor.spanId}`, async () => {
-      const existing = await client.findFeedback(anchor);
-      await (existing
-        ? client.editFeedback(anchor, existing.id, body)
-        : client.createFeedback(anchor, body));
-    });
+    await recordFeedback(sdk, anchor, write());
     return { success: true };
   } catch (error) {
     // The result goes to the host's callbacks, not telemetry, so it may carry

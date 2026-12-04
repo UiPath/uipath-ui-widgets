@@ -80,10 +80,11 @@ function App({ task }: { task: { data: CsContentValidationData } }) {
 
 The widget needs the document types to classify into, the classification to review, a document DOM, and the document itself. There are two ways to give it those:
 
-| Mode              | Pass                         | Who fetches                                                    | Who writes back                                     |
-| ----------------- | ---------------------------- | -------------------------------------------------------------- | --------------------------------------------------- |
-| **Self-fetching** | `sdk` + `data`               | The widget, from the bucket paths on `CsContentValidationData` | The widget, to `ValidatedClassificationResultsPath` |
-| **Pre-fetched**   | `artifacts` (+ `documentId`) | You — hand it a `CsDocumentArtifacts` object you already hold  | You, from the request the widget emits              |
+| Mode              | Pass                         | Who fetches                                                          | Who writes back                                      |
+| ----------------- | ---------------------------- | -------------------------------------------------------------------- | ---------------------------------------------------- |
+| **Self-fetching** | `sdk` + `data`               | The widget, from the bucket paths on `CsContentValidationData`       | The widget, to `ValidatedClassificationResultsPath`  |
+| **Flow document** | `sdk` + `processedDocument`  | The widget, from the run's trace — see [IXP](#ixp-processeddocument) | The widget, as a review record on the producing span |
+| **Pre-fetched**   | `artifacts` (+ `documentId`) | You — hand it a `CsDocumentArtifacts` object you already hold        | You, from the request the widget emits               |
 
 **The outputs do not change with the mode.** `onSubmit`, `onSaveAsDraft` and `onReportException` fire for every user action either way, and always carry the request the web component produced. When the widget persisted the classification itself, `onSubmit` and `onSaveAsDraft` get the outcome as a second argument.
 
@@ -132,25 +133,85 @@ const artifacts = await fetchCsDocumentArtifacts(sdk, data);
 />;
 ```
 
+### IXP (`ProcessedDocument`)
+
+A Flow classification node emits a `ProcessedDocument` rather than a `CsContentValidationData`. It carries the taxonomy (an `IXPClassificationTaxonomy`, whose `segments.items.properties.documentTypeName.anyOf` lists the document types) and the result (an `IXPClassificationResult`) inline, plus `metadata` naming the run that produced it — `traceId`, `spanId`, `folderKey` and `pipelineRunId`, all required. The document, its DOM and its OCR text are read through that run's trace, from the `idpDigitization` span whose `pipelineRunId` matches.
+
+The representation is a type parameter, defaulting to Document Understanding. Name it to get IXP-typed requests and results:
+
+```tsx
+<ClassificationStation<"ixp">
+  sdk={sdk}
+  processedDocument={task.data}
+  onSubmit={(request, result) => completeTask(result?.processedDocument)}
+/>
+```
+
+- **Loading.** The station opens on the classification last saved against the producing span (a draft), else on the payload's `result`. If looking the record up fails, the load fails rather than open on the payload — opening on it would let a submit overwrite the saved draft. A payload the station can't classify (not `type: "Classification"`, a taxonomy with no document types, a result that is not an IXP classification, or missing metadata) renders `Cannot classify this ProcessedDocument: <reason>.` without any call. `documentId` defaults to `metadata.pipelineRunId`.
+- **Saving.** Submit and draft record the classification against the producing span; report-as-exception records a rejection with the reason. Unlike the bucket mode, a Flow document's exception is recorded too. `onSubmit`, `onSaveAsDraft` and `onReportException` receive the outcome as their second argument. `request.classification` is an `IXPClassificationResult`, and `automaticClassificationResults` is `null`.
+- **Record format.** A review is stored as the `ProcessedDocument` the widget was given, with its `result` replaced by the reviewed classification and `metadata.hitl.draft` set — `true` for a draft, `false` for a submit — under Feedback type `idpClassification`. A record in any other shape is ignored on load.
+- **Completing the task is yours.** A submit's `result.processedDocument` is the validated document — the same one the record holds, a `ValidatedClassificationProcessedDocument` — so complete the task with it, verbatim, whatever `result.success` says: a failed record write must not block the review. `toValidatedClassificationProcessedDocument(processedDocument, classification, draft)` builds it when you persist yourself.
+- **The form and the viewer.** `ClassificationForm` takes `processedDocument` and saves as `ClassificationStation` does. `ClassificationDocumentViewer` takes it too, and reads only the document — no review lookup.
+- **Both payloads.** If `data` and `processedDocument` are both passed, `data` wins.
+- **OAuth scopes.** The `sdk`'s token needs `Traces.Api` (the run's spans, and the review record) `OR.Buckets.Read` (the document, DOM and OCR text, via ECS) and `OR.Users.Read` (ECS checks the reviewer's folder permissions with it). A missing scope surfaces as a 401/403 in the load or save error.
+- **Hosting.** The artifacts are downloaded in the browser from pre-signed ECS storage URLs, so the host's origin must be in the ECS storage account's CORS rules. Coded apps (`https://{org}.{env}.uipath.host`) are.
+
+The widget does this through exported functions, so a host that fetches up front runs exactly the same code:
+
+| Export                                                                            | Use                                                                                                     |
+| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `fetchClassificationProcessedDocumentArtifacts(sdk, processedDocument)`           | Fetch the `CsIxpDocumentArtifacts` — what the widget fetches given `processedDocument`                  |
+| `useClassificationProcessedDocumentArtifacts(sdk, processedDocument)`             | The same fetch as a hook                                                                                |
+| `submitClassificationProcessedDocument(sdk, processedDocument, request)`          | Record a submitted classification; its result carries the `processedDocument` to complete the task with |
+| `saveClassificationProcessedDocumentAsDraft(sdk, processedDocument, request)`     | Record a draft — the one the next load opens on                                                         |
+| `reportClassificationProcessedDocumentException(sdk, processedDocument, request)` | Record a rejection with the reviewer's reason. Replaces a saved draft                                   |
+
+```tsx
+const artifacts = await fetchClassificationProcessedDocumentArtifacts(
+  sdk,
+  processedDocument,
+);
+
+<ClassificationStation<"ixp">
+  artifacts={artifacts}
+  documentId={processedDocument.metadata.pipelineRunId}
+  onSubmit={async (request) => {
+    const result = await submitClassificationProcessedDocument(
+      sdk,
+      processedDocument,
+      request,
+    );
+    // Undefined only for a payload the station could not have classified.
+    if (result.processedDocument) completeTask(result.processedDocument);
+  }}
+/>;
+```
+
+The save functions are stateless, and saves for one span run one at a time: each edits the span's newest review record, or creates it when there is none, so the widget and a host saving outside it always land on the same record.
+
+> **Info: `CsIxpDocumentArtifacts`**
+> `{ docTypes, classificationResults, dom, text, original, customizationInfo? }` — `docTypes` is the `IXPClassificationTaxonomy` and `classificationResults` an `IXPClassificationResult` (never `null`).
+
 ## Props
 
-| Prop                 | Type                            | Default   | Description                                                                                                    |
-| -------------------- | ------------------------------- | --------- | -------------------------------------------------------------------------------------------------------------- |
-| `sdk`                | `UiPath`                        | —         | SDK instance. Required for self-fetching and the built-in write-back.                                          |
-| `data`               | `CsContentValidationData`       | —         | The classification task's bucket descriptor. Required for self-fetching.                                       |
-| `artifacts`          | `CsDocumentArtifacts`           | —         | Pre-fetched artifacts. When supplied, no fetch is performed.                                                   |
-| `documentId`         | `string`                        | —         | Falls back to `data.DocumentId`. The element waits for it, so the widget assigns it after every data input.    |
-| `theme`              | `CsTheme`                       | `'light'` | `'light'`, `'dark'`, `'light-hc'`, `'dark-hc'`, or the Apollo Modern `'future-light'` / `'future-dark'`        |
-| `language`           | `ClassificationStationLanguage` | `English` | UI language                                                                                                    |
-| `isReadonly`         | `boolean`                       | `false`   | Renders without editing affordances                                                                            |
-| `enableSaveAsDraft`  | `boolean`                       | `true`    | Offers a **Save as draft** action                                                                              |
-| `options`            | `IClassificationStationOptions` | —         | Display and behaviour settings — see [Options](#options). Pass a new object to change them                     |
-| `save`               | `ICsSaveCommand`                | —         | Command: saves as **Submit** does, or as a draft with `{ validate: false }`. See [Commands](#commands)         |
-| `discardChanges`     | `ICsDiscardChangesCommand`      | —         | Command: `{ value: true }` discards unsaved changes, behind the **Discard** confirmation                       |
-| `persistent`         | `boolean`                       | `false`   | Renders the persistent element variant, which survives portal/DOM detachment and is force-destroyed on unmount |
-| `pdfSettings`        | `unknown`                       | —         | PDF viewer settings (`IPDFSettings`): the PDF.js cMaps and WASM locations                                      |
-| `pageUris`           | `string[]`                      | —         | Pre-rendered page images, one per page, used instead of rendering the PDF                                      |
-| `className`, `style` |                                 | —         | Set on the element                                                                                             |
+| Prop                 | Type                            | Default   | Description                                                                                                                                                  |
+| -------------------- | ------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `sdk`                | `UiPath`                        | —         | SDK instance. Required for self-fetching and the built-in write-back.                                                                                        |
+| `data`               | `CsContentValidationData`       | —         | The classification task's bucket descriptor. Required for self-fetching.                                                                                     |
+| `processedDocument`  | `ProcessedDocument`             | —         | A Flow classification node's output (`ClassificationStation<"ixp">`). See [IXP](#ixp-processeddocument)                                                      |
+| `artifacts`          | `CsDocumentArtifactsOf<R>`      | —         | Pre-fetched artifacts. When supplied, no fetch is performed.                                                                                                 |
+| `documentId`         | `string`                        | —         | Falls back to `data.DocumentId`, then `processedDocument.metadata.pipelineRunId`. The element waits for it, so the widget assigns it after every data input. |
+| `theme`              | `CsTheme`                       | `'light'` | `'light'`, `'dark'`, `'light-hc'`, `'dark-hc'`, or the Apollo Modern `'future-light'` / `'future-dark'`                                                      |
+| `language`           | `ClassificationStationLanguage` | `English` | UI language                                                                                                                                                  |
+| `isReadonly`         | `boolean`                       | `false`   | Renders without editing affordances                                                                                                                          |
+| `enableSaveAsDraft`  | `boolean`                       | `true`    | Offers a **Save as draft** action                                                                                                                            |
+| `options`            | `IClassificationStationOptions` | —         | Display and behaviour settings — see [Options](#options). Pass a new object to change them                                                                   |
+| `save`               | `ICsSaveCommand`                | —         | Command: saves as **Submit** does, or as a draft with `{ validate: false }`. See [Commands](#commands)                                                       |
+| `discardChanges`     | `ICsDiscardChangesCommand`      | —         | Command: `{ value: true }` discards unsaved changes, behind the **Discard** confirmation                                                                     |
+| `persistent`         | `boolean`                       | `false`   | Renders the persistent element variant, which survives portal/DOM detachment and is force-destroyed on unmount                                               |
+| `pdfSettings`        | `unknown`                       | —         | PDF viewer settings (`IPDFSettings`): the PDF.js cMaps and WASM locations                                                                                    |
+| `pageUris`           | `string[]`                      | —         | Pre-rendered page images, one per page, used instead of rendering the PDF                                                                                    |
+| `className`, `style` |                                 | —         | Set on the element                                                                                                                                           |
 
 Unset inputs are not assigned, so the element keeps its own defaults. Customization flags — `EnablePageReordering`, `DisableKeyboardShortcuts` — live under `FeatureCustomization` in `artifacts.customizationInfo` (typed `ICustomizationInfoDTO`).
 
@@ -158,19 +219,21 @@ Unset inputs are not assigned, so the element keeps its own defaults. Customizat
 
 `options` (`IClassificationStationOptions`) is one object for every display and behaviour setting. Each key is optional; unset, the element keeps its default.
 
-| Key                                                                      | Default    | Description                                                                                                                                                                                      |
-| ------------------------------------------------------------------------ | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `hideSubmitButton`, `hideDiscardButton`, `hideReportAsExceptionButton`   | `false`    | Hide the button and turn off its keyboard shortcut — for a host driving the flows through [commands](#commands)                                                                                  |
-| `classificationSectionPosition`                                          | `'left'`   | Which side of the viewer the classification area starts on. Full station only                                                                                                                    |
-| `defaultClassificationAreaPercentage` / `defaultClassificationAreaWidth` | —          | The classification area's starting width, in percent (wins) or pixels. A width the user dragged wins. Full station only                                                                          |
-| `enableUserPreferences` / `userPreferencesKeySuffix`                     | `true` / — | Whether the panel side, its width and the shortcuts setting are remembered in browser storage, and under which key. Full station only                                                            |
-| `documentViewerOptions`                                                  | —          | The viewer's chrome and selection: `floatingButtonsOptions` (`hideZoom`, `hideRotate`, `hidePageNavigation`, `hideSearch`, `showDownloadButton`, …), `disableSelection`, `autoRotationThreshold` |
-| `enableTokenFeatures`                                                    | `true`     | Off, the features that need words selected in the document are turned off                                                                                                                        |
-| `allowNotClassifiedGroups`                                               | `true`     | Lets the reviewer pick the not-classified type for a group                                                                                                                                       |
-| `supportNotClassifiedGroups`                                             | `false`    | Renders a dedicated "not classified" group for unassigned pages                                                                                                                                  |
-| `customNotClassifiedLabel`                                               | —          | Overrides that group's label. Pass it already localized                                                                                                                                          |
-| `disableShortcutsPanel`                                                  | `false`    | Hides the keyboard-shortcuts entry in the viewer                                                                                                                                                 |
-| `showCreateNewDocTypeOption`                                             | `false`    | Offers "Create new document type" in the type picker; see `onCreateNewDocType`                                                                                                                   |
+| Key                                                                      | Default    | Description                                                                                                                                                                                                                                                              |
+| ------------------------------------------------------------------------ | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `hideSubmitButton`, `hideDiscardButton`, `hideReportAsExceptionButton`   | `false`    | Hide the button and turn off its keyboard shortcut — for a host driving the flows through [commands](#commands)                                                                                                                                                          |
+| `classificationSectionPosition`                                          | `'left'`   | Which side of the viewer the classification area starts on. Full station only                                                                                                                                                                                            |
+| `defaultClassificationAreaPercentage` / `defaultClassificationAreaWidth` | —          | The classification area's starting width, in percent (wins) or pixels. A width the user dragged wins. Full station only                                                                                                                                                  |
+| `enableUserPreferences` / `userPreferencesKeySuffix`                     | `true` / — | Whether the panel side, its width and the shortcuts setting are remembered in browser storage, and under which key. Full station only                                                                                                                                    |
+| `documentViewerOptions`                                                  | —          | The viewer's chrome and selection: `floatingButtonsOptions` (`hideZoom`, `hideRotate`, `hidePageNavigation`, `hideSearch`, `showDownloadButton`, …), `disableSelection`, `autoRotationThreshold`                                                                         |
+| `enableTokenFeatures`                                                    | `true`     | Off, the features that need words selected in the document are turned off: the search, the "Selection mode" button and the document references                                                                                                                           |
+| `enableDocumentReferences`                                               | `true`     | Off, hides the document-type references (the reference button, the add, change and remove actions, the page reference menu), their keyboard shortcuts, and drag and area selection in the document. References already in the input are kept in the saved classification |
+| `emitResultChanges`                                                      | `false`    | On, `onResultChanged` fires on load and on every change. Not on `ClassificationDocumentViewer`                                                                                                                                                                           |
+| `allowNotClassifiedGroups`                                               | `true`     | Lets the reviewer pick the not-classified type for a group                                                                                                                                                                                                               |
+| `supportNotClassifiedGroups`                                             | `false`    | Renders a dedicated "not classified" group for unassigned pages                                                                                                                                                                                                          |
+| `customNotClassifiedLabel`                                               | —          | Overrides that group's label. Pass it already localized                                                                                                                                                                                                                  |
+| `disableShortcutsPanel`                                                  | `false`    | Hides the keyboard-shortcuts entry in the viewer                                                                                                                                                                                                                         |
+| `showCreateNewDocTypeOption`                                             | `false`    | Offers "Create new document type" in the type picker; see `onCreateNewDocType`                                                                                                                                                                                           |
 
 "Full station only" keys do nothing on `ClassificationForm` and `ClassificationDocumentViewer`.
 
@@ -212,17 +275,18 @@ const [save, setSave] = useState<ICsSaveCommand>();
 
 ## Outputs
 
-| Prop                     | Fires when                                                                                                                  |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
-| `onSubmit`               | The user pressed **Save**, or a `save` command submitted. `(request: CsSaveClassificationRequest, result?)`                 |
-| `onSaveAsDraft`          | The user pressed **Save as draft**, or a draft `save` command ran. `(request: CsSaveClassificationAsDraftRequest, result?)` |
-| `onReportException`      | The user reported the file as an exception. `(request: ICsSaveExceptionReportRequest)` — always yours to route              |
-| `onSaveResult`           | A `save` command was answered: `ICsSaveResult`, `{ success, error? }`                                                       |
-| `onLoaded`               | The classification and the document viewer have loaded. Once per document                                                   |
-| `onDirtyChange`          | Unsaved changes appear or are cleared. A flag set by any edit — gate an "unsaved work" prompt on it                         |
-| `onHasChangesChange`     | The classification differs structurally from the one loaded (group count, types, page counts, page positions)               |
-| `onSplitClassifications` | The current split changed: `{ split: [{ documentTypeId, pageRange: '1-3,5' }] }`                                            |
-| `onCreateNewDocType`     | The user asked to create a new document type (needs `options.showCreateNewDocTypeOption`); the creation flow is yours       |
+| Prop                     | Fires when                                                                                                                                                                     |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `onSubmit`               | The user pressed **Save**, or a `save` command submitted. `(request: CsSaveClassificationRequest, result?)`                                                                    |
+| `onSaveAsDraft`          | The user pressed **Save as draft**, or a draft `save` command ran. `(request: CsSaveClassificationAsDraftRequest, result?)`                                                    |
+| `onReportException`      | The user reported the file as an exception. `(request: ICsSaveExceptionReportRequest, result?)` — recorded only for a Flow document                                            |
+| `onSaveResult`           | A `save` command was answered: `ICsSaveResult`, `{ success, error? }`                                                                                                          |
+| `onLoaded`               | The classification and the document viewer have loaded. Once per document                                                                                                      |
+| `onDirtyChange`          | Unsaved changes appear or are cleared. A flag set by any edit — gate an "unsaved work" prompt on it                                                                            |
+| `onHasChangesChange`     | The classification differs structurally from the one loaded (group count, types, page counts, page positions)                                                                  |
+| `onSplitClassifications` | The current split changed: `{ split: [{ documentTypeId, pageRange: '1-3,5' }] }`                                                                                               |
+| `onCreateNewDocType`     | The user asked to create a new document type (needs `options.showCreateNewDocTypeOption`); the creation flow is yours                                                          |
+| `onResultChanged`        | The classification changed, or loaded: an `IClassifierResultDTO` (an `IXPClassificationResult` for IXP), as **Save as draft** would send it. Needs `options.emitResultChanges` |
 
 `dirty` and `hasChanges` are different signals and neither is derived from the other: assigning an OCR reference to a group sets `dirty` but not `hasChanges`.
 
@@ -298,7 +362,7 @@ The viewer reports `onLoaded`, `onReady`, `onCurrentPageChange` (1-based) and `o
 | `deploymentUrl` | `du-cs-wc` joined onto `getAppBase()` | Base URL the web component's files are served from. A string, or a `() => string \| Promise<string>` resolver |
 | `includeFonts`  | `false`                               | Injects the component's `fonts.css` (Material Icons) as a light-DOM stylesheet                                |
 
-Serve the **whole** contents of `node_modules/@uipath/du-classification-station-wc` at that URL — for Vite, copy it into `public/du-cs-wc` before `dev` and `build`. Without `du-assets/`, page rendering, thumbnails and translations 404 silently; without `media/`, `includeFonts` loads no fonts. Keep the staged copy out of git and in step with the version this package's types are built against (`1.0.0-rc.3`). pdf.js is not bundled into `main.js`: the element loads it from `du-assets/` at run time, and shows a load error with a _Retry_ button when it cannot.
+Serve the **whole** contents of `node_modules/@uipath/du-classification-station-wc` at that URL — for Vite, copy it into `public/du-cs-wc` before `dev` and `build`. Without `du-assets/`, page rendering, thumbnails and translations 404 silently; without `media/`, `includeFonts` loads no fonts. Keep the staged copy out of git and in step with the version this package's types are built against (`1.0.0-rc.4`). pdf.js is not bundled into `main.js`: the element loads it from `du-assets/` at run time, and shows a load error with a _Retry_ button when it cannot.
 
 The notes in the Validation Station README's [Hosting the web component](https://github.com/UiPath/uipath-ui-widgets/tree/develop/packages/validation-station#hosting-the-web-component) apply here as well: call it once, the returned promise is the error channel, `deploymentUrl` is a script source — never derive it from user input — and self-hosting needs no more than `script-src 'self'`.
 
@@ -319,16 +383,23 @@ import {
   CLASSIFICATION_STATION_TAG,
   CS_WC_TAGS,
   configureClassificationStationWc,
+  fetchClassificationProcessedDocumentArtifacts,
   fetchCsDocumentArtifacts,
   joinDeploymentUrl,
+  reportClassificationProcessedDocumentException,
   saveClassificationAsDraft,
+  saveClassificationProcessedDocumentAsDraft,
   submitClassification,
+  submitClassificationProcessedDocument,
+  toValidatedClassificationProcessedDocument,
+  useClassificationProcessedDocumentArtifacts,
   useCsDocumentArtifacts,
 } from "@uipath/ui-widgets-classification-station";
 import type {
   ClassificationDocumentViewerEventProps,
   ClassificationDocumentViewerProps,
   ClassificationFormProps,
+  ClassificationResultOf,
   ClassificationStationEventProps,
   ClassificationStationProps,
   ClassificationStationWcConfig,
@@ -338,7 +409,10 @@ import type {
   CsCommonProps,
   CsContentValidationData,
   CsDocumentArtifacts,
+  CsDocumentArtifactsOf,
+  CsIxpDocumentArtifacts,
   CsLinkProps,
+  CsRepresentation,
   CsSaveCallbacks,
   CsSaveClassificationAsDraftRequest,
   CsSaveClassificationRequest,
@@ -360,13 +434,23 @@ import type {
   IFeatureCustomization,
   InteractionType,
   IReportAsExceptionDTO,
+  IXPClassificationAttribution,
+  IXPClassificationDocumentTypeOption,
+  IXPClassificationResult,
+  IXPClassificationSegment,
+  IXPClassificationTaxonomy,
+  ProcessedDocument,
+  ProcessedDocumentMetadata,
+  ProcessedDocumentTaxonomy,
+  ProcessedDocumentType,
   SaveClassificationResult,
   SplitClassification,
   SplitClassifications,
+  ValidatedClassificationProcessedDocument,
 } from "@uipath/ui-widgets-classification-station";
 ```
 
-`CsSaveClassificationRequest` and `CsSaveClassificationAsDraftRequest` are the web component's `ICsSaveClassificationRequest<'du'>` and `ICsSaveClassificationAsDraftRequest<'du'>`: this package reads and writes the Document Understanding representation only. The web component also takes an IXP classification (`IXPClassificationTaxonomy` + `IXPClassificationResult`); these widgets don't pass one yet.
+`CsSaveClassificationRequest<R>` and `CsSaveClassificationAsDraftRequest<R>` are the web component's `ICsSaveClassificationRequest<R>` and `ICsSaveClassificationAsDraftRequest<R>`. `R` is `CsRepresentation` — `"du"` by default, `"ixp"` for a Flow document — and the widgets, `CsSaveCallbacks<R>`, `CsDocumentArtifactsOf<R>` and `ClassificationResultOf<R>` take it the same way.
 
 ## Development
 

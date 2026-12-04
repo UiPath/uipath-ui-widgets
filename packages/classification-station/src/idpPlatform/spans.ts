@@ -1,4 +1,4 @@
-import { refuse } from "./payload.js";
+import { refuseDigitizedDocument as refuse } from "./errors.js";
 import type {
   ArtifactRef,
   DocumentArtifactRefs,

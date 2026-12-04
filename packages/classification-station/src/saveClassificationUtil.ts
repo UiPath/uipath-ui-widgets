@@ -4,6 +4,7 @@ import { BucketService } from "@uipath/uipath-typescript/buckets";
 import type { UiPath } from "@uipath/uipath-typescript/core";
 import { strToU8, zipSync } from "fflate";
 import { folderScope } from "./bucketArtifactsUtil.js";
+import type { ValidatedClassificationProcessedDocument } from "./processedDocument/review.js";
 import type {
   CsSaveClassificationAsDraftRequest,
   CsSaveClassificationRequest,
@@ -12,6 +13,14 @@ import type {
 export interface SaveClassificationResult {
   success: boolean;
   error?: string;
+  /**
+   * From a `processedDocument` submit only: the validated document — the
+   * payload with its `result` replaced by the reviewed classification. Present
+   * even when recording the review failed; complete the task with it,
+   * verbatim. Absent only when the payload or the classification was refused,
+   * which no task should complete with.
+   */
+  processedDocument?: ValidatedClassificationProcessedDocument;
 }
 
 /**

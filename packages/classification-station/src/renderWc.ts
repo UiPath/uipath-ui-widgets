@@ -1,5 +1,29 @@
+import type {
+  ClassificationResultOf,
+  CsRepresentation,
+  DocTypesOf,
+} from "@uipath/du-classification-station-wc";
 import { createElement, type CSSProperties, type ReactElement } from "react";
 import type { WcRefCallback } from "./bindWcEvents.js";
+import type { CsDocumentArtifactsOf } from "./types.js";
+
+/**
+ * The classification inputs of artifacts in representation `R`, typed as the
+ * element's inputs. The cast restates what `CsDocumentArtifactsOf<R>` already
+ * says, which TypeScript cannot see through while `R` is unresolved.
+ */
+export function classificationInputs<R extends CsRepresentation>(
+  artifacts: CsDocumentArtifactsOf<R>,
+): {
+  docTypes: DocTypesOf<R>;
+  classificationResults: ClassificationResultOf<R> | null;
+} {
+  const { docTypes, classificationResults } = artifacts as unknown as {
+    docTypes: DocTypesOf<R>;
+    classificationResults: ClassificationResultOf<R> | null;
+  };
+  return { docTypes, classificationResults };
+}
 
 /**
  * Renders a custom element by tag name with the given (typed) JSX props and

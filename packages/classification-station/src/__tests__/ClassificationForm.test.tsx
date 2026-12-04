@@ -146,6 +146,7 @@ describe("ClassificationForm", () => {
     ["dirty", "onDirtyChange", true],
     ["hasChanges", "onHasChangesChange", false],
     ["saveResult", "onSaveResult", { success: true }],
+    ["resultChanged", "onResultChanged", { classificationResults: [] }],
   ])("reports %s through %s", (event, prop, detail) => {
     const handler = vi.fn();
     const { container } = render(

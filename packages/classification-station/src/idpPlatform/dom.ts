@@ -1,5 +1,5 @@
 import type { DuFramework } from "@uipath/uipath-typescript/document-understanding";
-import { refuse } from "./payload.js";
+import { refuseDigitizedDocument as refuse } from "./errors.js";
 
 const toPascalCase = (key: string): string =>
   key.charAt(0).toUpperCase() + key.slice(1);

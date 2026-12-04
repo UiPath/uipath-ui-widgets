@@ -14,7 +14,7 @@ const client = {
 };
 const constructedWithSdks: unknown[] = [];
 
-vi.mock("../processedDocument/platformClient", () => ({
+vi.mock("../idpPlatform/platformClient", () => ({
   createPlatformClient: (sdk: unknown) => {
     constructedWithSdks.push(sdk);
     return client;
@@ -22,7 +22,7 @@ vi.mock("../processedDocument/platformClient", () => ({
 }));
 
 import { fetchProcessedDocumentArtifacts } from "../processedDocument/artifacts";
-import { PlatformCallError } from "../processedDocument/errors";
+import { PlatformCallError } from "../idpPlatform/errors";
 import {
   reportProcessedDocumentException,
   saveProcessedDocumentAsDraft,
@@ -30,7 +30,8 @@ import {
 } from "../processedDocument/save";
 
 const sdk = { id: "sdk" } as any;
-const anchor = { traceId: "trace-1", spanId: "span-1", folderKey: "folder-1" };
+const ids = { traceId: "trace-1", spanId: "span-1", folderKey: "folder-1" };
+const anchor = { ...ids, feedbackType: "idpExtraction" as const };
 
 const payloadResult = { output: { Invoice: [{ Total: 1 }] }, attribution: {} };
 const makeProcessedDocument = (overrides: Record<string, any> = {}) =>
@@ -39,7 +40,7 @@ const makeProcessedDocument = (overrides: Record<string, any> = {}) =>
     type: "Extraction",
     taxonomy: { properties: { Invoice: {} }, $defs: {} },
     result: payloadResult,
-    metadata: { pipelineRunId: "run-1", ...anchor },
+    metadata: { pipelineRunId: "run-1", ...ids },
     ...overrides,
   }) as any;
 
@@ -104,11 +105,11 @@ describe("fetchProcessedDocumentArtifacts", () => {
 
     const artifacts = await fetchProcessedDocumentArtifacts(sdk, pd);
 
-    expect(constructedWithSdks).toEqual([sdk]);
+    expect(new Set(constructedWithSdks)).toEqual(new Set([sdk]));
     expect(client.getSpans).toHaveBeenCalledWith("trace-1");
     expect(client.getEcsReadUri).toHaveBeenCalledWith(
       { bucketId: "b-dom", fileName: "dom.json.gz" },
-      anchor,
+      expect.objectContaining({ traceId: "trace-1", folderKey: "folder-1" }),
     );
     expect(artifacts).toEqual({
       taxonomy: pd.taxonomy,
@@ -356,7 +357,7 @@ describe("fetchProcessedDocumentArtifacts", () => {
       ],
     };
     const ofRun = (pipelineRunId: string) =>
-      makeProcessedDocument({ metadata: { pipelineRunId, ...anchor } });
+      makeProcessedDocument({ metadata: { pipelineRunId, ...ids } });
 
     const secondRunContent: Record<string, ArrayBuffer> = {
       "uri:doc-2.pdf": toBuffer(strToU8("%PDF-2")),
