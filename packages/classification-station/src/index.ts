@@ -6,6 +6,7 @@ export type {
   ClassificationDocumentViewerEventProps,
   ClassificationDocumentViewerProps,
   ClassificationFormProps,
+  ClassificationResultOf,
   ClassificationStationEventProps,
   ClassificationStationProps,
   CsArtifactsSource,
@@ -14,7 +15,10 @@ export type {
   CsCommonProps,
   CsContentValidationData,
   CsDocumentArtifacts,
+  CsDocumentArtifactsOf,
+  CsIxpDocumentArtifacts,
   CsLinkProps,
+  CsRepresentation,
   CsSaveCallbacks,
   CsSaveClassificationAsDraftRequest,
   CsSaveClassificationRequest,
@@ -36,6 +40,11 @@ export type {
   IFeatureCustomization,
   InteractionType,
   IReportAsExceptionDTO,
+  IXPClassificationAttribution,
+  IXPClassificationDocumentTypeOption,
+  IXPClassificationResult,
+  IXPClassificationSegment,
+  IXPClassificationTaxonomy,
   SaveClassificationResult,
   SplitClassification,
   SplitClassifications,
@@ -48,6 +57,23 @@ export {
   saveClassificationAsDraft,
   submitClassification,
 } from "./saveClassificationUtil.js";
+
+// ─── IXP documents (ProcessedDocument) ────────────────────────────────────────
+export { fetchClassificationProcessedDocumentArtifacts } from "./processedDocument/artifacts.js";
+export { useClassificationProcessedDocumentArtifacts } from "./useClassificationProcessedDocumentArtifacts.js";
+export {
+  reportClassificationProcessedDocumentException,
+  saveClassificationProcessedDocumentAsDraft,
+  submitClassificationProcessedDocument,
+} from "./processedDocument/save.js";
+export { toValidatedClassificationProcessedDocument } from "./processedDocument/review.js";
+export type { ValidatedClassificationProcessedDocument } from "./processedDocument/review.js";
+export type {
+  ProcessedDocument,
+  ProcessedDocumentMetadata,
+  ProcessedDocumentTaxonomy,
+  ProcessedDocumentType,
+} from "./processedDocument/types.js";
 
 // ─── Web component loading ────────────────────────────────────────────────────
 export {

@@ -66,8 +66,8 @@
     "vitest": "^4.0.18"
   },
   "dependencies": {
-    "@uipath/du-utils": "1.0.0-rc.5",
-    "@uipath/du-validation-station-wc": "1.0.0-rc.7",
+    "@uipath/du-utils": "1.0.0-rc.6",
+    "@uipath/du-validation-station-wc": "1.0.0-rc.8",
     "fflate": "^0.8.2"
   }
 }

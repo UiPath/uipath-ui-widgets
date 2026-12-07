@@ -18,7 +18,9 @@ import { useWcReady } from "./useWcReady.js";
 
 /**
  * The document-viewer half of the Classification Station, without the
- * classification panel. It never saves.
+ * classification panel. It never saves. It takes a document in either
+ * representation; given `sdk` + `processedDocument`, it reads only the
+ * document, not the review.
  *
  * With the same `instanceId` as a `ClassificationForm` the two work as one
  * station; it then takes the page order from the form. Render both from the
@@ -31,6 +33,7 @@ export const ClassificationDocumentViewer: React.FC<
 > = ({
   sdk,
   data,
+  processedDocument,
   artifacts: providedArtifacts,
   documentId: documentIdProp,
   instanceId,
@@ -47,12 +50,16 @@ export const ClassificationDocumentViewer: React.FC<
   onCurrentPageChange,
   onPageCountChange,
 }) => {
-  const { artifacts, error, documentId } = useResolvedArtifacts({
-    sdk,
-    data,
-    artifacts: providedArtifacts,
-    documentId: documentIdProp,
-  });
+  const { artifacts, error, documentId } = useResolvedArtifacts(
+    {
+      sdk,
+      data,
+      processedDocument,
+      artifacts: providedArtifacts,
+      documentId: documentIdProp,
+    },
+    "viewer",
+  );
   const tag = persistent
     ? convertToPersistentTag(CLASSIFICATION_DOCUMENT_VIEWER_TAG)
     : CLASSIFICATION_DOCUMENT_VIEWER_TAG;

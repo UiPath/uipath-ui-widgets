@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { PlatformCallError } from "../processedDocument/errors";
-import { createPlatformClient } from "../processedDocument/platformClient";
+import { PlatformCallError } from "../errors";
+import { createPlatformClient } from "../platformClient";
 
 const tracesGetById = vi.fn();
 const tracesCtor = vi.fn();
@@ -25,7 +25,8 @@ const makeSdk = (token?: string) =>
   }) as any;
 const authedSdk = () => makeSdk("test-token");
 
-const anchor = { traceId: "trace-1", spanId: "span-1", folderKey: "folder-1" };
+const ids = { traceId: "trace-1", spanId: "span-1", folderKey: "folder-1" };
+const anchor = { ...ids, feedbackType: "idpExtraction" as const };
 
 const fetchMock = vi.fn();
 
@@ -392,5 +393,30 @@ describe("createPlatformClient", () => {
       metadata: null,
       comment: "wrong document",
     });
+  });
+
+  it("scopes every Feedback call to the anchor's feedback type", async () => {
+    const classification = {
+      ...anchor,
+      feedbackType: "idpClassification" as const,
+    };
+    const client = createPlatformClient(authedSdk());
+
+    fetchMock.mockResolvedValue(jsonResponse([]));
+    await client.findFeedback(classification);
+    expect(new URL(lastCall().url).searchParams.get("feedbackType")).toBe(
+      "idpClassification",
+    );
+
+    fetchMock.mockResolvedValue(jsonResponse({ id: "fb-1" }));
+    await client.createFeedback(classification, { isPositive: true });
+    expect(JSON.parse(lastCall().init?.body as string).feedbackType).toBe(
+      "idpClassification",
+    );
+
+    await client.editFeedback(classification, "fb-1", { isPositive: true });
+    expect(JSON.parse(lastCall().init?.body as string).feedbackType).toBe(
+      "idpClassification",
+    );
   });
 });

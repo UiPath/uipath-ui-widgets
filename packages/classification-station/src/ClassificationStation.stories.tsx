@@ -5,6 +5,7 @@ import { ClassificationDocumentViewer } from "./ClassificationDocumentViewer";
 import { ClassificationForm } from "./ClassificationForm";
 import { ClassificationStation } from "./ClassificationStation";
 import { configureClassificationStationWc } from "./loadClassificationStationWc";
+import type { ProcessedDocument } from "./processedDocument/types";
 import {
   ClassificationStationLanguage,
   type ClassificationStationProps,
@@ -35,6 +36,8 @@ interface ClassificationStationStoryArgs extends Omit<
   secret: string;
   /** Render the station's two halves, linked, in a layout of the story's own. */
   split: boolean;
+  /** A Flow classification node's output; when set, the station loads it instead of `data`. */
+  ixpDocument?: ProcessedDocument;
 }
 
 /**
@@ -90,6 +93,7 @@ const ClassificationStationWithSdk = ({
   tenantName,
   secret,
   split,
+  ixpDocument,
   ...props
 }: ClassificationStationStoryArgs) => {
   const [state, setState] = useState<{
@@ -149,6 +153,28 @@ const ClassificationStationWithSdk = ({
   }
   if (!sdk) return <div style={{ padding: 24 }}>Initializing SDK...</div>;
 
+  if (ixpDocument) {
+    return (
+      <ClassificationStation<"ixp">
+        sdk={sdk}
+        processedDocument={ixpDocument}
+        theme={props.theme}
+        language={props.language}
+        isReadonly={props.isReadonly}
+        enableSaveAsDraft={props.enableSaveAsDraft}
+        options={props.options}
+        onSubmit={(request, result) =>
+          console.info("[ClassificationStation] submit", request, result)
+        }
+        onSaveAsDraft={(request, result) =>
+          console.info("[ClassificationStation] draft", request, result)
+        }
+        onReportException={(request, result) =>
+          console.info("[ClassificationStation] exception", request, result)
+        }
+      />
+    );
+  }
   if (split && props.data) {
     return <SplitStation {...props} sdk={sdk} data={props.data} />;
   }
@@ -265,6 +291,11 @@ configureClassificationStationWc({ deploymentUrl: '/du-cs-wc', includeFonts: tru
         "IClassificationStationOptions: display and behaviour settings, e.g. { hideReportAsExceptionButton: true, documentViewerOptions: { floatingButtonsOptions: { hideZoom: true } } }.",
       control: "object",
     },
+    ixpDocument: {
+      description:
+        "ProcessedDocument: a Flow classification node's output (type Classification). When set, the station reads it through the run's trace instead of `data`.",
+      control: "object",
+    },
     split: {
       description:
         "Render ClassificationForm and ClassificationDocumentViewer, linked by instanceId, instead of the full station.",
@@ -306,6 +337,26 @@ export const SplitLayout: Story = {
       description: {
         story:
           "The station's two halves, `ClassificationDocumentViewer` and `ClassificationForm`, linked by one `instanceId` and fed one fetch. The form owns the save flows.",
+      },
+    },
+  },
+};
+
+export const IxpProcessedDocument: Story = {
+  args: {
+    ixpDocument: {
+      version: "",
+      type: "Classification",
+      taxonomy: {},
+      result: {},
+      metadata: { pipelineRunId: "", traceId: "", spanId: "", folderKey: "" },
+    } as ProcessedDocument,
+  },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "An IXP classification: paste a Flow classification task's `ProcessedDocument` into `ixpDocument`. The station reads the document through the run's trace, opens on the review saved against the span if there is one, and records submits, drafts and exceptions there. Outcomes are logged to the console. The token needs `Traces.Api`, `OR.Buckets.Read` and `OR.Users.Read`.",
       },
     },
   },

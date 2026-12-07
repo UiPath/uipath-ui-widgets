@@ -60,6 +60,19 @@ describe("ClassificationDocumentViewer", () => {
     expect(el.assigned).not.toContain("save");
   });
 
+  it("reads a Flow ProcessedDocument in viewer scope", () => {
+    const processedDocument = { metadata: { pipelineRunId: "run-1" } } as any;
+    render(
+      <ClassificationDocumentViewer
+        sdk={{} as any}
+        processedDocument={processedDocument}
+      />,
+    );
+    const [source, scope] = mockUseResolvedArtifacts.mock.calls[0];
+    expect(source).toMatchObject({ processedDocument });
+    expect(scope).toBe("viewer");
+  });
+
   it("leaves customizationInfo unassigned when unset, so a linked viewer takes the form's", () => {
     const { container } = render(
       <ClassificationDocumentViewer artifacts={viewerArtifacts} />,
