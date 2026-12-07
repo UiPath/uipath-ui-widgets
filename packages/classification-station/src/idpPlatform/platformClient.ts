@@ -1,6 +1,6 @@
 import type { UiPath } from "@uipath/uipath-typescript/core";
 import { Traces } from "@uipath/uipath-typescript/traces";
-import { joinDeploymentUrl } from "../urlUtil.js";
+import { joinUrl } from "./util.js";
 import { PlatformCallError } from "./errors.js";
 import type {
   ArtifactRef,
@@ -13,7 +13,6 @@ import type {
 const FOLDER_KEY_HEADER = "x-uipath-folderkey";
 const LLM_OPS_SERVICE = "llmopstenant_";
 const ECS_SERVICE = "ecs_";
-const IDP_EXTRACTION_FEEDBACK_TYPE = "idpExtraction";
 
 /** The trace a call is about, and the folder it is authorized in. */
 type CallScope = Pick<FeedbackAnchor, "traceId" | "folderKey">;
@@ -44,8 +43,8 @@ const pathSegment = (value: string, what: string): string => {
   return value;
 };
 
-const feedbackBody = (write: FeedbackWrite) => ({
-  feedbackType: IDP_EXTRACTION_FEEDBACK_TYPE,
+const feedbackBody = (anchor: FeedbackAnchor, write: FeedbackWrite) => ({
+  feedbackType: anchor.feedbackType,
   isPositive: write.isPositive,
   metadata: write.metadata ?? null,
   comment: write.comment ?? null,
@@ -58,15 +57,13 @@ export type PlatformClient = ReturnType<typeof createPlatformClient>;
  * routes, so they work with an external-app token (e.g. a coded action app's).
  * Spans come through the SDK's Traces service. The ECS and Feedback calls are
  * made directly with the SDK's token: the SDK has no ECS bucket service, and
- * its Feedback service cannot set the `feedbackType` a review needs.
+ * its Feedback service cannot set the `feedbackType` a review needs. The
+ * Feedback calls are scoped to the anchor's `feedbackType`: one per station.
  */
 export function createPlatformClient(sdk: UiPath) {
   const serviceUrl = (service: string, endpoint: string) => {
     const { baseUrl, orgName, tenantName } = sdk.config;
-    return [orgName, tenantName, service, endpoint].reduce(
-      joinDeploymentUrl,
-      baseUrl,
-    );
+    return [orgName, tenantName, service, endpoint].reduce(joinUrl, baseUrl);
   };
 
   // A host-delegated token (e.g. Action Center's) is only fetched, and
@@ -175,7 +172,7 @@ export function createPlatformClient(sdk: UiPath) {
         traceId: anchor.traceId,
         spanId: anchor.spanId,
         folderKey: anchor.folderKey,
-        feedbackType: IDP_EXTRACTION_FEEDBACK_TYPE,
+        feedbackType: anchor.feedbackType,
       });
       const records = await getJson<FeedbackListItem[]>(
         "Looking up the saved review",
@@ -199,7 +196,7 @@ export function createPlatformClient(sdk: UiPath) {
         {
           traceId: anchor.traceId,
           spanId: anchor.spanId,
-          ...feedbackBody(write),
+          ...feedbackBody(anchor, write),
         },
       );
       return id;
@@ -217,7 +214,7 @@ export function createPlatformClient(sdk: UiPath) {
           `api/Feedback/${pathSegment(id, "feedback id")}`,
         ),
         anchor,
-        feedbackBody(write),
+        feedbackBody(anchor, write),
       );
       return response.id;
     },

@@ -10,6 +10,15 @@ vi.mock("../bucketArtifactsUtil", async (importOriginal) => ({
   fetchBucketArtifacts: (...args: any[]) => mockFetchBucketArtifacts(...args),
 }));
 
+const mockFetchPd = vi.fn();
+const mockFetchPdViewer = vi.fn();
+vi.mock("../processedDocument/artifacts", () => ({
+  fetchClassificationProcessedDocumentArtifacts: (...args: any[]) =>
+    mockFetchPd(...args),
+  fetchClassificationProcessedDocumentViewerArtifacts: (...args: any[]) =>
+    mockFetchPdViewer(...args),
+}));
+
 vi.mock("@uipath/uipath-typescript/buckets", () => ({
   BucketService: class {},
 }));
@@ -22,6 +31,10 @@ vi.mock("../utils/telemetryUtils", () => ({
 const sdk = {} as any;
 const data = { DocumentId: "doc-1", FolderId: 42 } as any;
 const artifacts = { docTypes: [] } as any;
+const processedDocument = {
+  type: "Classification",
+  metadata: { pipelineRunId: "run-1", spanId: "span-1" },
+} as any;
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -98,5 +111,67 @@ describe("useResolvedArtifacts", () => {
     rerender({ d: { ...data, DocumentId: "doc-2" } });
     expect(result.current.artifacts).toBeNull();
     expect(result.current.documentId).toBe("doc-2");
+  });
+
+  describe("a Flow ProcessedDocument", () => {
+    it("fetches it, with the pipeline run as the document id", async () => {
+      mockFetchPd.mockResolvedValue(artifacts);
+      const { result } = renderHook(() =>
+        useResolvedArtifacts({ sdk, processedDocument }),
+      );
+      expect(result.current.documentId).toBe("run-1");
+      await waitFor(() => expect(result.current.artifacts).toBe(artifacts));
+      expect(mockFetchPd).toHaveBeenCalledWith(sdk, processedDocument);
+      expect(mockFetchPdViewer).not.toHaveBeenCalled();
+    });
+
+    it("lets an explicit documentId win over the pipeline run", () => {
+      mockFetchPd.mockReturnValue(new Promise(() => {}));
+      const { result } = renderHook(() =>
+        useResolvedArtifacts({ sdk, processedDocument, documentId: "mine" }),
+      );
+      expect(result.current.documentId).toBe("mine");
+    });
+
+    it("reads only the document in viewer scope", async () => {
+      mockFetchPdViewer.mockResolvedValue(artifacts);
+      const { result } = renderHook(() =>
+        useResolvedArtifacts({ sdk, processedDocument }, "viewer"),
+      );
+      await waitFor(() => expect(result.current.artifacts).toBe(artifacts));
+      expect(mockFetchPd).not.toHaveBeenCalled();
+    });
+
+    it("prefers data when given both", async () => {
+      mockFetchBucketArtifacts.mockResolvedValue(artifacts);
+      const { result } = renderHook(() =>
+        useResolvedArtifacts({ sdk, data, processedDocument } as any),
+      );
+      expect(result.current.documentId).toBe("doc-1");
+      await waitFor(() => expect(result.current.artifacts).toBe(artifacts));
+      expect(mockFetchPd).not.toHaveBeenCalled();
+    });
+
+    it("surfaces a refusal as the load error", async () => {
+      mockFetchPd.mockRejectedValue(
+        new Error(
+          "Cannot classify this ProcessedDocument: type is not Classification.",
+        ),
+      );
+      const { result } = renderHook(() =>
+        useResolvedArtifacts({ sdk, processedDocument }),
+      );
+      await waitFor(() =>
+        expect(result.current.error).toMatch(/^Cannot classify/),
+      );
+    });
+
+    it("asks for an sdk when given the document alone", () => {
+      const { result } = renderHook(() =>
+        useResolvedArtifacts({ processedDocument }),
+      );
+      expect(result.current.error).toMatch(/`sdk` \+ `processedDocument`/);
+      expect(mockFetchPd).not.toHaveBeenCalled();
+    });
   });
 });
