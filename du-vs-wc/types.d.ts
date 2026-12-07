@@ -158,7 +158,7 @@ export interface IFeatureCustomization {
      * Lets a field group of simple fields be shown as a table and edited in the table editor (compact mode only).
      * A group opens as a table when its taxonomy says so — `Metadata: [{ Key: 'DisplayAsTable', Value: 'true' }]` on a
      * UiPath field group, `"x-uipath-display-settings": { "tableView": true }` on an IXP group property — and the user
-     * can still switch it back. Without this flag those taxonomy settings are ignored.
+     * can still switch it back. @default true
      */
     EnableFieldGroupTableView?: boolean;
     /** Hides the READ-ONLY indicator at the bottom of the fields list while the component is in readonly mode (both modes). */

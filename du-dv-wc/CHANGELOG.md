@@ -7,6 +7,19 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.0.0-beta.3] - 2026-12-03
+
+Third beta. Every input, event and option from `1.0.0-beta.2` is unchanged. This release only
+fixes bugs.
+
+### Fixed
+
+- A page that fails to draw (an expired or unauthorised image URL, an image that cannot be
+  decoded, or a PDF page that fails to render) shows the page error with a Retry button instead
+  of an empty page. Retry on a page that failed to load was always disabled; it now works.
+- The selection-mode icon is aligned with the other floating buttons, and long burger-menu items
+  wrap instead of being clipped.
+
 ## [1.0.0-beta.2] - 2026-11-27
 
 Second beta. Every input, event and option from `1.0.0-beta.1` is unchanged, and the new

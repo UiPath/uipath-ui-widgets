@@ -131,6 +131,14 @@ export interface IClassificationStationOptions {
     documentViewerOptions?: DocumentViewerOptions;
     /** When `false`, turns off the features that need words selected in the document. @default true */
     enableTokenFeatures?: boolean;
+    /**
+     * When `false`, hides the document-type references: the reference button, the add, change and
+     * remove actions and the page reference menu. It also turns off their keyboard shortcuts, and
+     * drag and area selection in the document with the "Selection mode" button.
+     * References in the input are kept in the saved classification and move with their pages. They
+     * are also hidden while `enableTokenFeatures` is `false`, and always for an IXP document. @default true
+     */
+    enableDocumentReferences?: boolean;
     /** Hides the keyboard-shortcuts entry in the document viewer. @default false */
     disableShortcutsPanel?: boolean;
     /** When `false`, the user cannot pick the not-classified document type for a group. Ignored, as `false`, for an IXP document. @default true */
@@ -141,6 +149,8 @@ export interface IClassificationStationOptions {
     showCreateNewDocTypeOption?: boolean;
     /** Overrides the label shown on the "not classified" group. */
     customNotClassifiedLabel?: string;
+    /** Emits `resultChanged` on load and on every change to the classification. Standalone station and form only; the cloud element ignores it. @default false */
+    emitResultChanges?: boolean;
 }
 
 // ─── Classification results ───────────────────────────────────────────────────
@@ -401,6 +411,11 @@ export interface IClassificationStationStandaloneWcEventMap<R extends CsRepresen
     saveExceptionReportRequest: ICsSaveExceptionReportRequest;
     /** Answers every `save` command: refused, failed or saved. */
     saveResult: ICsSaveResult;
+    /**
+     * The classification as **Save as draft** would send it, in the representation the document was
+     * loaded in. Fires on load and on every change, only while `options.emitResultChanges` is on.
+     */
+    resultChanged: ClassificationResultOf<R>;
 }
 
 // ─── Element interfaces ───────────────────────────────────────────────────────

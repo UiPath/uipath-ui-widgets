@@ -269,6 +269,23 @@ el.addEventListener('saveResult', (e: CustomEvent<ICsSaveResult>) => {
 el.save = { validate: true };
 ```
 
+### Following every change — `resultChanged`
+
+Set `options.emitResultChanges` to `true` and the standalone station and the
+classification form emit `resultChanged` once the classification loads and
+again on every change to it. The detail is the classification as
+**Save as draft** would send it, in the representation it was loaded in —
+`IClassifierResultDTO`, or `IXPClassificationResult` for an IXP taxonomy. A
+change that leaves it the same, such as selecting another group, does not
+emit. The cloud element does not emit it.
+
+```ts
+el.options = { ...el.options, emitResultChanges: true };
+el.addEventListener('resultChanged', (e: CustomEvent<ClassificationResultOf<'du'>>) => {
+    saveDraft(e.detail);
+});
+```
+
 <div align="right">
 
 [↑ Back to top](#uipath-document-understanding--classification-station-web-component)
@@ -367,11 +384,13 @@ document viewer — and each ignores the keys that do not apply to it.
 | `defaultClassificationAreaWidth` | stations | Starting width in pixels, kept within 30-80% of the component. |
 | `documentViewerOptions` | stations, viewer | The document viewer's configuration — see [Document viewer options](#document-viewer-options). |
 | `enableTokenFeatures` | all | `false` turns off the features that need words selected in the document. Default `true`. |
+| `enableDocumentReferences` | all | `false` hides the document-type references, turns off their keyboard shortcuts, and turns drag and area selection off as `documentViewerOptions.disableSelection` does. References in the input are kept in the saved classification and move with their pages. They are also hidden while `enableTokenFeatures` is `false`. Default `true`; always `false` for an IXP document. |
 | `disableShortcutsPanel` | stations, viewer | Hides the keyboard-shortcuts entry in the document viewer. |
 | `allowNotClassifiedGroups` | stations, form | `false`: the not-classified document type cannot be picked for a group. Default `true`. |
 | `supportNotClassifiedGroups` | stations, form | Renders a dedicated "not classified" group for unassigned pages. |
 | `showCreateNewDocTypeOption` | stations, form | Offers "Create new document type" in the type picker; the element only emits `createNewDocType`. |
 | `customNotClassifiedLabel` | stations, form | Overrides the label of the not-classified document type. |
+| `emitResultChanges` | standalone station, form | Emits `resultChanged` on load and on every change to the classification. The cloud element ignores it. Default `false`. |
 
 ```ts
 el.options = {

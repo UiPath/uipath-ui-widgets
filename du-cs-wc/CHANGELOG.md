@@ -7,6 +7,44 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.0.0-rc.4] - 2026-12-03
+
+Fourth release candidate for `1.0.0`. Code written against `1.0.0-rc.3`
+keeps working, and everything added is opt-in. With
+`enableTokenFeatures: false`, the page reference menu and the reference
+keyboard shortcuts are now hidden too.
+
+> 🚀 This is a **release candidate**. Please report any issues before the
+> stable release.
+
+### Added
+
+- `options.enableDocumentReferences: false` hides the document-type references,
+  turns off their keyboard shortcuts and turns drag and area selection off in
+  the document, on every element. References in the input are kept in the
+  saved classification and move with their pages. Default `true`; always
+  `false` for an IXP document, whose result has no place for a reference.
+- `resultChanged` on the standalone station and the classification form,
+  the counterpart of Validation Station's `extractionResultChanged`. Opt in
+  with `options.emitResultChanges`; it then fires on load and on every change,
+  carrying the classification as **Save as draft** would send it, in the
+  representation it was loaded in.
+
+### Changed
+
+- `options.enableTokenFeatures: false` now also hides the page reference menu
+  and turns off the reference keyboard shortcuts, as it already hid the
+  reference button.
+
+### Fixed
+
+- A document page that fails to draw (an expired or unauthorised image URL,
+  an image that cannot be decoded, or a PDF page that fails to render) shows
+  the page error with a Retry button instead of an empty page. Retry on a
+  page that failed to load was always disabled; it now works.
+- The document viewer's selection-mode icon is aligned with the other
+  floating buttons, and long burger-menu items wrap instead of being clipped.
+
 ## [1.0.0-rc.3] - 2026-11-27
 
 Third release candidate for `1.0.0`. Element tags and events from

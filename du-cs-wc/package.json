@@ -1,6 +1,6 @@
 {
     "name": "@uipath/du-classification-station-wc",
-    "version": "1.0.0-rc.3",
+    "version": "1.0.0-rc.4",
     "description": "Classification Station as a web component for UiPath Document Understanding.",
     "keywords": [
         "uipath",

@@ -7,6 +7,35 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.0.0-rc.8] - 2026-12-03
+
+Eighth release candidate for `1.0.0`. Element tags, inputs and events from
+`1.0.0-rc.7` are unchanged. Two features are now on by default in compact
+mode: frozen table columns, and the table toggle on field groups.
+
+> 🚀 This is a **release candidate**. Please report any issues before the
+> stable release.
+
+### Changed
+
+- Frozen table columns are on by default in the compact table editor.
+- `EnableFieldGroupTableView` is on by default: a field group whose fields
+  are all simple fields gets the table toggle on its header, and a taxonomy
+  that opens a group as a table is honoured, without setting the flag.
+- `HideConfirmationCheckboxes` also hides the field filter bar's
+  "X of Y confirmed" counter and the *Hide fields* menu's confirmed entry. A
+  confirmed filter the user had turned on stops filtering while the flag is
+  on, and applies again once it is off.
+
+### Fixed
+
+- A document page that fails to draw (an expired or unauthorised image URL,
+  an image that cannot be decoded, or a PDF page that fails to render) shows
+  the page error with a Retry button instead of an empty page. Retry on a
+  page that failed to load was always disabled; it now works.
+- The document viewer's selection-mode icon is aligned with the other
+  floating buttons, and long burger-menu items wrap instead of being clipped.
+
 ## [1.0.0-rc.7] - 2026-11-27
 
 Seventh release candidate for `1.0.0`. Three changes break an existing
