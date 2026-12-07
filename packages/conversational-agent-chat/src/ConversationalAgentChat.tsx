@@ -521,6 +521,9 @@ export const ConversationalAgentChat = ({
       });
 
       exchange.onMessageStart((message: MessageStream) => {
+        // No start event when the session joined mid-stream; skip those
+        // (startEvent would throw), here and for content parts / tool calls.
+        if (!message.startEventMaybe) return;
         if (message.startEvent.role === "assistant") {
           if (toolDisplayModeRef.current === "FullTrace") {
             startTracePolling();
@@ -557,6 +560,7 @@ export const ConversationalAgentChat = ({
           };
 
           message.onContentPartStart((contentPart: ContentPartStream) => {
+            if (!contentPart.startEventMaybe) return;
             if (contentPart.startEvent.mimeType.startsWith("text/")) {
               // Apollo dictates citation boundaries by chunk index — text and
               // its citation share one index, the next text segment uses index+1.
@@ -687,6 +691,7 @@ export const ConversationalAgentChat = ({
           };
 
           message.onToolCallStart((toolCall: ToolCallStream) => {
+            if (!toolCall.startEventMaybe) return;
             const startEvent = toolCall.startEvent;
             const startTimeIso = new Date().toISOString();
             const toolInput = startEvent.input
@@ -1052,15 +1057,17 @@ export const ConversationalAgentChat = ({
   const sessionCallbacksRef = useRef({
     applyEndedState,
     setConversationHistory,
+    setupExchangeHandlers,
     t,
   });
   useLayoutEffect(() => {
     sessionCallbacksRef.current = {
       applyEndedState,
       setConversationHistory,
+      setupExchangeHandlers,
       t,
     };
-  }, [applyEndedState, setConversationHistory, t]);
+  }, [applyEndedState, setConversationHistory, setupExchangeHandlers, t]);
 
   // Starts a session for the active conversation once the chat is up, and ends
   // it when the conversation changes or the widget unmounts. Ended and
@@ -1111,6 +1118,19 @@ export const ConversationalAgentChat = ({
       // finish. The ended state blocks new sends.
       activeConversationRef.current = { ...active, endedTime, endReason };
       sessionCallbacksRef.current.applyEndedState(endReason);
+    });
+    // Exchanges the server or another client starts, e.g. a Flow sending a
+    // message on its own. Ours don't fire this (echo: false).
+    // The SDK can fire this twice for one exchange.
+    const startedExchanges = new WeakSet<ExchangeStream>();
+    sessionHelper.onExchangeStart((exchange) => {
+      if (session.current !== sessionHelper) return;
+      if (startedExchanges.has(exchange)) return;
+      startedExchanges.add(exchange);
+      activeExchange.current = exchange;
+      chatService.setWaiting(true);
+      chatService.setShowLoading(true);
+      sessionCallbacksRef.current.setupExchangeHandlers(exchange);
     });
     // On a failed start, show the error and reset the gate. The next send starts
     // a new session.

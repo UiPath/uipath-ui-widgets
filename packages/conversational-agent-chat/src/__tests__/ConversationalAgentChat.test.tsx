@@ -196,24 +196,60 @@ let labelUpdatedHandler: any = null;
 let conversationEndHandler: any = null;
 let lastSessionHelper: any = null;
 let lastExchange: any = null;
+let exchangeStartHandler: any = null;
+let serverMessageStartHandler: any = null;
+let serverExchangeEndHandler: any = null;
 
 // Prevent lint errors for handler variables that are assigned inside mocks
 void contentPartStartHandler;
 void toolCallStartHandler;
+
+// An exchange the server (or another client) started on the session.
+const createMockServerExchange = (id = "srv-exc-1") => ({
+  exchangeId: id,
+  onErrorStart: vi.fn(),
+  onMessageStart: vi.fn((handler: any) => {
+    serverMessageStartHandler = handler;
+  }),
+  onExchangeEnd: vi.fn((handler: any) => {
+    serverExchangeEndHandler = handler;
+  }),
+});
+
+// Like the SDK, startEventMaybe holds the start event once it has been seen.
+const withStartEvent = <T extends { startEvent: unknown }>(mock: T) => ({
+  ...mock,
+  startEventMaybe: mock.startEvent,
+});
+
+// Like the SDK when a session joins mid-stream: no start event was seen, so
+// startEventMaybe is undefined and the startEvent getter throws.
+const withoutStartEvent = <T extends object>(mock: T) =>
+  Object.defineProperties(
+    { ...mock, startEventMaybe: undefined },
+    {
+      startEvent: {
+        get() {
+          throw new Error("start event not seen");
+        },
+      },
+    },
+  );
 
 /**
  * Builds a minimal MessageStream-shaped mock with sensible defaults so each
  * test only spells out the lifecycle hook(s) it actually exercises. New
  * lifecycle methods on the production MessageStream get added once here.
  */
-const createMockMessage = (overrides: Record<string, any> = {}) => ({
-  messageId: "msg-1",
-  startEvent: { role: "assistant", timestamp: "2024-01-01T10:00:00Z" },
-  onContentPartStart: vi.fn(),
-  onToolCallStart: vi.fn(),
-  onMessageEnd: vi.fn(),
-  ...overrides,
-});
+const createMockMessage = (overrides: Record<string, any> = {}) =>
+  withStartEvent({
+    messageId: "msg-1",
+    startEvent: { role: "assistant", timestamp: "2024-01-01T10:00:00Z" },
+    onContentPartStart: vi.fn(),
+    onToolCallStart: vi.fn(),
+    onMessageEnd: vi.fn(),
+    ...overrides,
+  });
 
 // Imperative message builder mock
 let mockMessageBuilder: any = {
@@ -301,6 +337,10 @@ vi.mock("@uipath/uipath-typescript/conversational-agent", () => {
             }),
             onConversationEnd: vi.fn((handler: any) => {
               conversationEndHandler = handler;
+              return () => {};
+            }),
+            onExchangeStart: vi.fn((handler: any) => {
+              exchangeStartHandler = handler;
               return () => {};
             }),
             sendSessionEnd: vi.fn(() => {
@@ -410,6 +450,9 @@ describe("ConversationalAgentChat", () => {
     conversationEndHandler = null;
     lastSessionHelper = null;
     lastExchange = null;
+    exchangeStartHandler = null;
+    serverMessageStartHandler = null;
+    serverExchangeEndHandler = null;
     sessionControl.neverStarts = false;
     sessionLog.length = 0;
     settingsDialogProps.current = null;
@@ -2258,7 +2301,7 @@ describe("ConversationalAgentChat", () => {
 
       // Simulate assistant message
       if (messageStartHandler) {
-        const mockContentPart = {
+        const mockContentPart = withStartEvent({
           startEvent: { mimeType: "text/plain" },
           onChunk: vi.fn((handler: any) => {
             chunkHandler = handler;
@@ -2266,7 +2309,7 @@ describe("ConversationalAgentChat", () => {
           onContentPartEnd: vi.fn((handler: any) => {
             contentPartEndHandler = handler;
           }),
-        };
+        });
         const mockMessage = createMockMessage({
           onContentPartStart: vi.fn((handler: any) => {
             contentPartStartHandler = handler;
@@ -2314,14 +2357,14 @@ describe("ConversationalAgentChat", () => {
       await onSendMessage?.({ content: "Test message", attachments: [] });
 
       if (messageStartHandler) {
-        const mockToolCall = {
+        const mockToolCall = withStartEvent({
           toolCallId: "tool-1",
           startEvent: { toolName: "search", input: { query: "test" } },
           onToolCallEnd: vi.fn((handler: any) => {
             toolCallEndHandler = handler;
           }),
           onExecutingToolCall: vi.fn(),
-        };
+        });
         const mockMessage = createMockMessage({
           onToolCallStart: vi.fn((handler: any) => {
             toolCallStartHandler = handler;
@@ -2359,12 +2402,12 @@ describe("ConversationalAgentChat", () => {
       await onSendMessage?.({ content: "Test", attachments: [] });
 
       if (messageStartHandler) {
-        const mockToolCall = {
+        const mockToolCall = withStartEvent({
           toolCallId: "tool-2",
           startEvent: { toolName: "ping", input: null },
           onToolCallEnd: vi.fn(),
           onExecutingToolCall: vi.fn(),
-        };
+        });
         const mockMessage = createMockMessage({
           onToolCallStart: vi.fn((handler: any) => handler(mockToolCall)),
         });
@@ -2428,11 +2471,11 @@ describe("ConversationalAgentChat", () => {
       mockChatService.sendResponse.mockClear();
 
       if (messageStartHandler) {
-        const mockContentPart = {
+        const mockContentPart = withStartEvent({
           startEvent: { mimeType: "image/png" },
           onChunk: vi.fn(),
           onContentPartEnd: vi.fn(),
-        };
+        });
         const mockMessage = createMockMessage({
           onContentPartStart: vi.fn((handler: any) => handler(mockContentPart)),
         });
@@ -2462,7 +2505,7 @@ describe("ConversationalAgentChat", () => {
       await onSendMessage?.({ content: "Test", attachments: [] });
 
       const sendToolCallConfirm = vi.fn();
-      const mockToolCall = {
+      const mockToolCall = withStartEvent({
         toolCallId: "tool-confirm-1",
         startEvent: {
           toolName: "deleteFile",
@@ -2478,7 +2521,7 @@ describe("ConversationalAgentChat", () => {
           toolCallEndHandler = handler;
         }),
         onExecutingToolCall: vi.fn(),
-      };
+      });
       const mockMessage = createMockMessage({
         onToolCallStart: vi.fn((handler: any) => handler(mockToolCall)),
       });
@@ -2519,7 +2562,7 @@ describe("ConversationalAgentChat", () => {
       await onSendMessage?.({ content: "Test", attachments: [] });
 
       const sendToolCallConfirm = vi.fn();
-      const mockToolCall = {
+      const mockToolCall = withStartEvent({
         toolCallId: "tool-confirm-2",
         startEvent: {
           toolName: "deleteFile",
@@ -2529,7 +2572,7 @@ describe("ConversationalAgentChat", () => {
         sendToolCallConfirm,
         onToolCallEnd: vi.fn(),
         onExecutingToolCall: vi.fn(),
-      };
+      });
       messageStartHandler?.(
         createMockMessage({
           onToolCallStart: vi.fn((handler: any) => handler(mockToolCall)),
@@ -2563,7 +2606,7 @@ describe("ConversationalAgentChat", () => {
 
       let executingHandler: any;
       const sendToolCallEnd = vi.fn();
-      const mockToolCall = {
+      const mockToolCall = withStartEvent({
         toolCallId: "tool-cst-1",
         startEvent: {
           toolName: "create_plan",
@@ -2579,7 +2622,7 @@ describe("ConversationalAgentChat", () => {
         onExecutingToolCall: vi.fn((handler: any) => {
           executingHandler = handler;
         }),
-      };
+      });
       const mockMessage = createMockMessage({
         onToolCallStart: vi.fn((handler: any) => handler(mockToolCall)),
       });
@@ -2625,7 +2668,7 @@ describe("ConversationalAgentChat", () => {
 
       let executingHandler: any;
       const sendToolCallEnd = vi.fn();
-      const mockToolCall = {
+      const mockToolCall = withStartEvent({
         toolCallId: "tool-cst-2",
         startEvent: {
           toolName: "create_plan",
@@ -2641,7 +2684,7 @@ describe("ConversationalAgentChat", () => {
         onExecutingToolCall: vi.fn((handler: any) => {
           executingHandler = handler;
         }),
-      };
+      });
       messageStartHandler?.(
         createMockMessage({
           onToolCallStart: vi.fn((handler: any) => handler(mockToolCall)),
@@ -2682,7 +2725,7 @@ describe("ConversationalAgentChat", () => {
         let executingHandler: any;
         let toolCallEndHandler: any;
         const sendToolCallEnd = vi.fn();
-        const mockToolCall = {
+        const mockToolCall = withStartEvent({
           toolCallId: "tool-cst-3",
           startEvent: {
             toolName: "create_plan",
@@ -2700,7 +2743,7 @@ describe("ConversationalAgentChat", () => {
           onExecutingToolCall: vi.fn((handler: any) => {
             executingHandler = handler;
           }),
-        };
+        });
         messageStartHandler(
           createMockMessage({
             onToolCallStart: vi.fn((handler: any) => handler(mockToolCall)),
@@ -3130,6 +3173,191 @@ describe("ConversationalAgentChat", () => {
       const afterLabel = mockChatService.setHistory.mock.calls[0][0];
       const labelled = afterLabel.find((i: any) => i.id === "conv-123");
       expect(labelled?.name).toBe("Auto title");
+    });
+  });
+
+  describe("server-started exchanges", () => {
+    const openConversation = async (id: string) => {
+      const openConversationCall = mockChatService.on.mock.calls.find(
+        (call: any) => call[0] === "openConversation",
+      );
+      await openConversationCall?.[1]?.(id);
+      await waitFor(() => {
+        expect(sessionLog).toContain(`start:${id}`);
+        expect(exchangeStartHandler).toBeTruthy();
+      });
+    };
+
+    const setupSessionForConv1 = async () => {
+      render(<ConversationalAgentChat {...defaultProps} />);
+
+      await waitFor(
+        () => {
+          expect(mockChatService.on).toHaveBeenCalledWith(
+            "openConversation",
+            expect.any(Function),
+          );
+          expect(mockChatService.setHistory).toHaveBeenCalled();
+        },
+        { timeout: 3000 },
+      );
+
+      await openConversation("conv-1");
+
+      mockChatService.setWaiting.mockClear();
+      mockChatService.setShowLoading.mockClear();
+      mockChatService.sendResponse.mockClear();
+      mockChatService.sendOutputStreamEvent.mockClear();
+    };
+
+    it("shows loading when the server starts an exchange", async () => {
+      await setupSessionForConv1();
+
+      exchangeStartHandler(createMockServerExchange());
+
+      expect(mockChatService.setWaiting).toHaveBeenCalledWith(true);
+      expect(mockChatService.setShowLoading).toHaveBeenCalledWith(true);
+    });
+
+    it("renders assistant messages from a server-started exchange", async () => {
+      await setupSessionForConv1();
+
+      exchangeStartHandler(createMockServerExchange());
+      expect(serverMessageStartHandler).toBeTruthy();
+
+      const mockContentPart = withStartEvent({
+        startEvent: { mimeType: "text/plain" },
+        onChunk: vi.fn((handler: any) => {
+          chunkHandler = handler;
+        }),
+        onContentPartEnd: vi.fn((handler: any) => {
+          contentPartEndHandler = handler;
+        }),
+      });
+      serverMessageStartHandler(
+        createMockMessage({
+          onContentPartStart: vi.fn((handler: any) => handler(mockContentPart)),
+        }),
+      );
+      chunkHandler({ data: "Hello " });
+      chunkHandler({ data: "from the Flow" });
+      contentPartEndHandler();
+
+      expect(mockChatService.sendResponse).toHaveBeenCalledWith(
+        expect.objectContaining({ meta: { exchangeId: "srv-exc-1" } }),
+      );
+    });
+
+    it("clears loading when the server exchange ends", async () => {
+      await setupSessionForConv1();
+
+      exchangeStartHandler(createMockServerExchange());
+      serverExchangeEndHandler();
+
+      expect(mockChatService.setWaiting).toHaveBeenCalledWith(false);
+      expect(mockChatService.setShowLoading).toHaveBeenCalledWith(false);
+      expect(mockChatService.sendOutputStreamEvent).toHaveBeenCalledWith({
+        turnComplete: true,
+      });
+    });
+
+    it("ignores exchanges from a session that is no longer current", async () => {
+      await setupSessionForConv1();
+      const oldExchangeStartHandler = exchangeStartHandler;
+
+      exchangeStartHandler = null;
+      await openConversation("conv-2");
+      mockChatService.setWaiting.mockClear();
+      mockChatService.setShowLoading.mockClear();
+
+      oldExchangeStartHandler(createMockServerExchange());
+
+      expect(mockChatService.setWaiting).not.toHaveBeenCalled();
+      expect(mockChatService.setShowLoading).not.toHaveBeenCalled();
+    });
+
+    it("sets up a server exchange only once if onExchangeStart fires twice", async () => {
+      await setupSessionForConv1();
+      const exchange = createMockServerExchange();
+
+      exchangeStartHandler(exchange);
+      exchangeStartHandler(exchange);
+
+      expect(exchange.onMessageStart).toHaveBeenCalledTimes(1);
+      expect(mockChatService.setWaiting).toHaveBeenCalledTimes(1);
+    });
+
+    describe("joining mid-stream", () => {
+      it("skips a message whose start event was not seen", async () => {
+        await setupSessionForConv1();
+        exchangeStartHandler(createMockServerExchange());
+
+        const message = withoutStartEvent({
+          messageId: "msg-1",
+          onContentPartStart: vi.fn(),
+          onToolCallStart: vi.fn(),
+          onMessageEnd: vi.fn(),
+        });
+
+        expect(() => serverMessageStartHandler(message)).not.toThrow();
+        expect(message.onContentPartStart).not.toHaveBeenCalled();
+        expect(mockChatService.sendResponse).not.toHaveBeenCalled();
+      });
+
+      it("skips a content part whose start event was not seen", async () => {
+        await setupSessionForConv1();
+        exchangeStartHandler(createMockServerExchange());
+
+        const contentPart = withoutStartEvent({
+          onChunk: vi.fn(),
+          onContentPartEnd: vi.fn(),
+        });
+
+        expect(() =>
+          serverMessageStartHandler(
+            createMockMessage({
+              onContentPartStart: vi.fn((handler: any) => handler(contentPart)),
+            }),
+          ),
+        ).not.toThrow();
+        expect(contentPart.onChunk).not.toHaveBeenCalled();
+        expect(mockChatService.sendResponse).not.toHaveBeenCalled();
+      });
+
+      it("skips a tool call whose start event was not seen", async () => {
+        await setupSessionForConv1();
+        exchangeStartHandler(createMockServerExchange());
+
+        const toolCall = withoutStartEvent({
+          toolCallId: "tool-1",
+          onToolCallEnd: vi.fn(),
+          onExecutingToolCall: vi.fn(),
+        });
+
+        expect(() =>
+          serverMessageStartHandler(
+            createMockMessage({
+              onToolCallStart: vi.fn((handler: any) => handler(toolCall)),
+            }),
+          ),
+        ).not.toThrow();
+        expect(toolCall.onToolCallEnd).not.toHaveBeenCalled();
+        expect(mockChatService.sendResponse).not.toHaveBeenCalled();
+      });
+    });
+
+    it("does not route its own exchanges through onExchangeStart", async () => {
+      await setupSessionForConv1();
+
+      const requestCall = mockChatService.on.mock.calls.find(
+        (call: any) => call[0] === "request",
+      );
+      await requestCall?.[1]?.({ content: "Hi", attachments: [] });
+
+      expect(exchangeStartHandler).toBeTruthy();
+      expect(lastExchange).toBeTruthy();
+      expect(mockChatService.setWaiting).toHaveBeenCalledTimes(1);
+      expect(mockChatService.setWaiting).toHaveBeenCalledWith(true);
     });
   });
 
@@ -4046,7 +4274,7 @@ describe("ConversationalAgentChat", () => {
       let messageEndHandler: any = null;
       let toolEndHandler: any = null;
       let executingHandler: any = null;
-      const mockToolCall = {
+      const mockToolCall = withStartEvent({
         toolCallId: "tool-1",
         startEvent: {
           toolName: "search",
@@ -4062,7 +4290,7 @@ describe("ConversationalAgentChat", () => {
         }),
         sendToolCallConfirm: vi.fn(),
         sendToolCallEnd: vi.fn(),
-      };
+      });
       messageStartHandler(
         createMockMessage({
           onToolCallStart: vi.fn((handler: any) => handler(mockToolCall)),
