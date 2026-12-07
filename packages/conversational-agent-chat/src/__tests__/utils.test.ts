@@ -8,6 +8,7 @@ import {
   getFirstRunExperience,
   isFlowAgent,
   mapExchangesToChatMessages,
+  mergeLiveMessages,
 } from "../utils";
 import {
   AutopilotChatFileInfo,
@@ -386,6 +387,37 @@ describe("utils", () => {
         "New chat",
       );
       expect(result[0].id).toBe("abc-123");
+    });
+  });
+
+  describe("mergeLiveMessages", () => {
+    const msg = (id: string, content = "") => ({ id, content }) as any;
+
+    it("appends live messages the snapshot doesn't have, in their order", () => {
+      const result = mergeLiveMessages(
+        [msg("a"), msg("b")],
+        [msg("live-2"), msg("live-1")],
+      );
+
+      expect(result.map((m) => m.id)).toEqual(["a", "b", "live-2", "live-1"]);
+    });
+
+    it("puts the live copy in place of a snapshot message with the same id", () => {
+      const live = msg("b", "streaming");
+
+      const result = mergeLiveMessages(
+        [msg("a"), msg("b", "old"), msg("c")],
+        [live],
+      );
+
+      expect(result.map((m) => m.id)).toEqual(["a", "b", "c"]);
+      expect(result[1]).toBe(live);
+    });
+
+    it("returns the snapshot when nothing is live", () => {
+      const snapshot = [msg("a")];
+
+      expect(mergeLiveMessages(snapshot, [])).toEqual(snapshot);
     });
   });
 

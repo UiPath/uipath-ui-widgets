@@ -3359,6 +3359,274 @@ describe("ConversationalAgentChat", () => {
       expect(mockChatService.setWaiting).toHaveBeenCalledTimes(1);
       expect(mockChatService.setWaiting).toHaveBeenCalledWith(true);
     });
+
+    describe("while the opened conversation's history loads", () => {
+      const deferred = <T,>() => {
+        let resolve!: (value: T) => void;
+        let reject!: (error: unknown) => void;
+        const promise = new Promise<T>((res, rej) => {
+          resolve = res;
+          reject = rej;
+        });
+        return { promise, resolve, reject };
+      };
+
+      const historyWith = (
+        messageIds: string[],
+        nextCursor?: { value: string },
+      ) => ({
+        items: [
+          {
+            exchangeId: "hist-exc-1",
+            createdTime: "2024-01-01T10:00:00Z",
+            messages: messageIds.map((messageId) => ({
+              messageId,
+              role: "assistant",
+              createdTime: "2024-01-01T10:00:01Z",
+              contentParts: [],
+            })),
+          },
+        ],
+        nextCursor,
+        hasNextPage: !!nextCursor,
+      });
+
+      const renderChat = async () => {
+        render(<ConversationalAgentChat {...defaultProps} />);
+        await waitFor(
+          () => {
+            expect(mockChatService.on).toHaveBeenCalledWith(
+              "openConversation",
+              expect.any(Function),
+            );
+            expect(mockChatService.setHistory).toHaveBeenCalled();
+          },
+          { timeout: 3000 },
+        );
+      };
+
+      const openHandler = () =>
+        mockChatService.on.mock.calls.find(
+          (call: any) => call[0] === "openConversation",
+        )?.[1];
+
+      // Opens `id` with its history held back until `history.resolve`.
+      const startOpening = async (id: string) => {
+        const history = deferred<any>();
+        mockExchangesGetAll.mockReturnValueOnce(history.promise);
+        exchangeStartHandler = null;
+        const opening = openHandler()(id);
+        await waitFor(() => {
+          expect(sessionLog).toContain(`start:${id}`);
+          expect(exchangeStartHandler).toBeTruthy();
+        });
+        return { history, opening };
+      };
+
+      const streamServerMessage = (messageId: string) => {
+        exchangeStartHandler(createMockServerExchange());
+        let onChunk: any;
+        const contentPart = withStartEvent({
+          startEvent: { mimeType: "text/plain" },
+          onChunk: vi.fn((handler: any) => {
+            onChunk = handler;
+          }),
+          onContentPartEnd: vi.fn(),
+        });
+        serverMessageStartHandler(
+          createMockMessage({
+            messageId,
+            onContentPartStart: vi.fn((handler: any) => handler(contentPart)),
+          }),
+        );
+        onChunk({ data: "Hello from the Flow" });
+      };
+
+      const onScreen = (id: string) =>
+        mockChatService.getConversation().find((m: any) => m.id === id);
+
+      const lastSetConversation = () =>
+        mockChatService.setConversation.mock.calls.at(-1)?.[0] as any[];
+
+      it("keeps a server message that the loaded history doesn't have yet", async () => {
+        await renderChat();
+        const { history, opening } = await startOpening("conv-1");
+
+        streamServerMessage("srv-msg-1");
+        await act(async () => {
+          history.resolve(historyWith(["hist-msg-1"]));
+          await opening;
+        });
+
+        expect(lastSetConversation().map((m) => m.id)).toEqual([
+          "hist-msg-1",
+          "srv-msg-1",
+        ]);
+      });
+
+      it("uses the live copy when the history has the same message", async () => {
+        await renderChat();
+        const { history, opening } = await startOpening("conv-1");
+
+        streamServerMessage("srv-msg-1");
+        const live = onScreen("srv-msg-1");
+        await act(async () => {
+          history.resolve(historyWith(["hist-msg-1", "srv-msg-1"]));
+          await opening;
+        });
+
+        const merged = lastSetConversation();
+        expect(merged.map((m) => m.id)).toEqual(["hist-msg-1", "srv-msg-1"]);
+        expect(merged[1]).toBe(live);
+      });
+
+      it("drops on-screen items that aren't from a server-started exchange", async () => {
+        await renderChat();
+        mockChatService.sendResponse({
+          id: "prev-msg-1",
+          meta: { exchangeId: "prev-exc-1" },
+        });
+        const { history, opening } = await startOpening("conv-1");
+
+        streamServerMessage("srv-msg-1");
+        await act(async () => {
+          history.resolve(historyWith(["hist-msg-1"]));
+          await opening;
+        });
+
+        expect(lastSetConversation().map((m) => m.id)).not.toContain(
+          "prev-msg-1",
+        );
+      });
+
+      it("ignores the history of a conversation the user has left", async () => {
+        await renderChat();
+        const first = await startOpening("conv-1");
+        await act(async () => {
+          await openHandler()("conv-2");
+        });
+        const callsAfterConv2 =
+          mockChatService.setConversation.mock.calls.length;
+
+        await act(async () => {
+          first.history.resolve(historyWith(["conv1-msg-1"]));
+          await first.opening;
+        });
+
+        expect(mockChatService.setConversation).toHaveBeenCalledTimes(
+          callsAfterConv2,
+        );
+        expect(
+          mockChatService.setConversation.mock.calls
+            .flatMap(([messages]: any[]) => messages)
+            .map((m: any) => m.id),
+        ).not.toContain("conv1-msg-1");
+      });
+
+      it("keeps the paging cursor of the conversation the user switched to", async () => {
+        await renderChat();
+        const first = await startOpening("conv-1");
+        mockExchangesGetAll.mockResolvedValueOnce(
+          historyWith(["conv2-msg-1"], { value: "conv2-cursor" }),
+        );
+        await act(async () => {
+          await openHandler()("conv-2");
+        });
+
+        await act(async () => {
+          first.history.resolve(
+            historyWith(["conv1-msg-1"], { value: "conv1-cursor" }),
+          );
+          await first.opening;
+        });
+        const loadMore = mockChatService.on.mock.calls.find(
+          (call: any) => call[0] === "conversationLoadMore",
+        )?.[1];
+        await act(async () => {
+          await loadMore();
+        });
+
+        expect(mockExchangesGetAll).toHaveBeenLastCalledWith(
+          expect.objectContaining({ cursor: { value: "conv2-cursor" } }),
+        );
+      });
+
+      it("doesn't show an error when a conversation the user left fails to load", async () => {
+        await renderChat();
+        const first = await startOpening("conv-1");
+        await act(async () => {
+          await openHandler()("conv-2");
+        });
+        mockChatService.setError.mockClear();
+
+        await act(async () => {
+          first.history.reject(new Error("network down"));
+          await first.opening;
+        });
+
+        expect(mockChatService.setError).not.toHaveBeenCalled();
+      });
+
+      it("ignores an exchange started on the session of a conversation the user left", async () => {
+        await renderChat();
+        const first = await startOpening("conv-1");
+        const conv1ExchangeStart = exchangeStartHandler;
+        mockChatService.setWaiting.mockClear();
+        const exchange = createMockServerExchange();
+
+        // conv-2 is active before conv-1's session is torn down.
+        const opening = openHandler()("conv-2");
+        conv1ExchangeStart(exchange);
+
+        expect(exchange.onMessageStart).not.toHaveBeenCalled();
+        expect(mockChatService.setWaiting).not.toHaveBeenCalled();
+        await act(async () => {
+          first.history.resolve(historyWith([]));
+          await Promise.all([first.opening, opening]);
+        });
+      });
+
+      it("shows loading again if the server exchange is still open", async () => {
+        await renderChat();
+        const { history, opening } = await startOpening("conv-1");
+
+        streamServerMessage("srv-msg-1");
+        mockChatService.setShowLoading.mockClear();
+        mockChatService.setWaiting.mockClear();
+        await act(async () => {
+          history.resolve(historyWith(["hist-msg-1"]));
+          await opening;
+        });
+
+        const setConversationOrder =
+          mockChatService.setConversation.mock.invocationCallOrder.at(-1)!;
+        const showLoadingTrue = mockChatService.setShowLoading.mock.calls
+          .map((args: any[], i: number) => ({
+            value: args[0],
+            order: mockChatService.setShowLoading.mock.invocationCallOrder[i],
+          }))
+          .filter((c: any) => c.value === true);
+        expect(
+          showLoadingTrue.some((c: any) => c.order > setConversationOrder),
+        ).toBe(true);
+        expect(mockChatService.setWaiting).toHaveBeenCalledWith(true);
+      });
+
+      it("doesn't show loading after the server exchange has ended", async () => {
+        await renderChat();
+        const { history, opening } = await startOpening("conv-1");
+
+        streamServerMessage("srv-msg-1");
+        serverExchangeEndHandler();
+        mockChatService.setShowLoading.mockClear();
+        await act(async () => {
+          history.resolve(historyWith(["hist-msg-1", "srv-msg-1"]));
+          await opening;
+        });
+
+        expect(mockChatService.setShowLoading).not.toHaveBeenCalledWith(true);
+      });
+    });
   });
 
   describe("onClickDeleteConversation", () => {

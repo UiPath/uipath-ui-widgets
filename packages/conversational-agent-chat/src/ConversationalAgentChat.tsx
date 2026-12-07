@@ -96,6 +96,7 @@ import {
   isFlowAgent,
   mapCitationSource,
   mapExchangesToChatMessages,
+  mergeLiveMessages,
   normalizeInput,
   sortEvaluationSets,
 } from "./utils";
@@ -371,6 +372,9 @@ export const ConversationalAgentChat = ({
   // Bumped on New Chat to force a fresh <InputsPage> mount with cleared form state.
   const [inputsInstance, setInputsInstance] = useState(0);
   const activeExchange = useRef<ExchangeStream | null>(null);
+  // Exchanges the server started on the active conversation's session. Their
+  // messages can render before the opened conversation's history loads.
+  const serverExchangeIds = useRef(new Set<string>());
   const [feedbackDialogOpen, setFeedbackDialogOpen] = useState(false);
   const [feedbackIsPositive, setFeedbackIsPositive] = useState(false);
   const pendingFeedback = useRef<AutopilotChatActionPayload | null>(null);
@@ -855,6 +859,7 @@ export const ConversationalAgentChat = ({
       sessionReady.current = createDeferred();
       sessionNeedsRestart.current = false;
       activeConversationRef.current = conversation;
+      serverExchangeIds.current = new Set();
       setActivation({ conversation });
     },
     [],
@@ -1125,8 +1130,11 @@ export const ConversationalAgentChat = ({
     const startedExchanges = new WeakSet<ExchangeStream>();
     sessionHelper.onExchangeStart((exchange) => {
       if (session.current !== sessionHelper) return;
+      // The user may have switched conversations before this session ends.
+      if (activeConversationRef.current?.id !== conversationId) return;
       if (startedExchanges.has(exchange)) return;
       startedExchanges.add(exchange);
+      serverExchangeIds.current.add(exchange.exchangeId);
       activeExchange.current = exchange;
       chatService.setWaiting(true);
       chatService.setShowLoading(true);
@@ -1542,15 +1550,19 @@ export const ConversationalAgentChat = ({
     [chatService, processAttachmentsInBatch, t],
   );
 
-  // Fetch one page of a conversation's exchanges, newest-first, advancing
-  // `exchangesCursor` so the next call returns the chunk immediately older.
-  // The returned page is sorted chronologically (ascending) so messages render
+  // Fetch one page of a conversation's exchanges, newest-first. Callers store
+  // `nextCursor` in `exchangesCursor` (once the result is still wanted) so the
+  // next call returns the chunk immediately older. The returned page is sorted chronologically (ascending) so messages render
   // top-to-bottom; callers prepend each older page above the existing ones.
   const fetchExchanges = useCallback(
     async (
       conversationId: string,
       cursor?: { value: string },
-    ): Promise<{ exchanges: ExchangeGetResponse[]; hasNextPage: boolean }> => {
+    ): Promise<{
+      exchanges: ExchangeGetResponse[];
+      hasNextPage: boolean;
+      nextCursor: { value: string } | undefined;
+    }> => {
       const conversation =
         await agentService.current.conversations.getById(conversationId);
       const result = await conversation.exchanges.getAll({
@@ -1559,12 +1571,15 @@ export const ConversationalAgentChat = ({
         messageSort: SortOrder.Ascending,
         ...(cursor ? { cursor } : {}),
       });
-      exchangesCursor.current = result.nextCursor;
       const exchanges = [...result.items].sort(
         (a: ExchangeGetResponse, b: ExchangeGetResponse) =>
           new Date(a.createdTime).getTime() - new Date(b.createdTime).getTime(),
       );
-      return { exchanges, hasNextPage: result.hasNextPage };
+      return {
+        exchanges,
+        hasNextPage: result.hasNextPage,
+        nextCursor: result.nextCursor,
+      };
     },
     [],
   );
@@ -1591,13 +1606,33 @@ export const ConversationalAgentChat = ({
           : null;
 
         connectionReadinessRenderer.unmountAll();
-        const { exchanges } = await fetchExchanges(selectedConversation.id);
-        const messages = mapExchangesToChatMessages(
-          exchanges,
-          toolDisplayModeRef.current,
+        const { exchanges, nextCursor } = await fetchExchanges(
+          selectedConversation.id,
+        );
+        if (activeConversationRef.current?.id !== selectedConversation.id) {
+          return;
+        }
+        exchangesCursor.current = nextCursor;
+        // The session is already open, so a server-started message may have
+        // rendered while the history loaded; keep it. Tool calls carry no
+        // exchangeId, so one started in this window shows after a reload.
+        const liveMessages = chatService
+          .getConversation()
+          .filter((message) =>
+            serverExchangeIds.current.has(message.meta?.exchangeId),
+          );
+        const messages = mergeLiveMessages(
+          mapExchangesToChatMessages(exchanges, toolDisplayModeRef.current),
+          liveMessages,
         );
         chatService.setConversation(messages);
         setHasMessages(messages.length > 0);
+        // setConversation hides the loading state; a server exchange may
+        // still be open.
+        if (activeExchange.current) {
+          chatService.setWaiting(true);
+          chatService.setShowLoading(true);
+        }
         if (selectedConversation.endedTime) {
           applyEndedState(selectedConversation.endReason);
         }
@@ -1616,6 +1651,7 @@ export const ConversationalAgentChat = ({
           },
         );
       } catch (err) {
+        if (activeConversationRef.current?.id !== id) return;
         const errorMessage = err instanceof Error ? err.message : String(err);
         trackTelemetry(TelemetryEvent.OpenConversation, TelemetryStatus.Error, {
           conversationId: id,
@@ -1648,10 +1684,11 @@ export const ConversationalAgentChat = ({
       return;
     }
     try {
-      const { exchanges, hasNextPage } = await fetchExchanges(
+      const { exchanges, hasNextPage, nextCursor } = await fetchExchanges(
         conversationId,
         exchangesCursor.current,
       );
+      exchangesCursor.current = nextCursor;
       chatService.prependOlderMessages(
         mapExchangesToChatMessages(exchanges, toolDisplayModeRef.current),
         !hasNextPage,
@@ -1931,8 +1968,9 @@ export const ConversationalAgentChat = ({
           initialConversationConsumed.current = true;
         }
         exchangesCursor.current = undefined;
-        const { exchanges } = await fetchExchanges(conversation.id);
+        const { exchanges, nextCursor } = await fetchExchanges(conversation.id);
         if (initRun.current !== run) return;
+        exchangesCursor.current = nextCursor;
         // The session effect starts its session once the chat is up (none if ended).
         activateConversation(conversation);
         const messages = mapExchangesToChatMessages(exchanges);

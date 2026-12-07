@@ -290,6 +290,20 @@ export const mapExchangesToChatMessages = (
     }),
   );
 
+// The live copy wins over the snapshot's: it may still be streaming, and later
+// chunks are appended to the item with that id.
+export const mergeLiveMessages = (
+  snapshot: AutopilotChatMessage[],
+  live: AutopilotChatMessage[],
+): AutopilotChatMessage[] => {
+  const liveById = new Map(live.map((message) => [message.id, message]));
+  const snapshotIds = new Set(snapshot.map((message) => message.id));
+  return [
+    ...snapshot.map((message) => liveById.get(message.id) ?? message),
+    ...live.filter((message) => !snapshotIds.has(message.id)),
+  ];
+};
+
 export const isFlowAgent = (
   agent: AgentGetByIdResponse | null | undefined,
 ): boolean => agent?.processType === "Flow";
