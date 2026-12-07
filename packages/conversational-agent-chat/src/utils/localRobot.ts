@@ -3,8 +3,8 @@
  *
  * Only agents whose GET response has `hasLocalRobotTools` use this, so Robot.js is loaded only for them.
  * The flow, all through existing event metadata:
- * - Exchange start `metadata.localRobotAvailable: true`: the widget reached Assistant, so the server may send
- *   eligible process tools here. When it couldn't, `metadata.localRobotUnavailableReason` says why.
+ * - Exchange start `metadata.localRobotAvailable: true`: the widget supports local execution (sent optimistically;
+ *   Robot.js loads lazily on first tool use). The server uses this to know it may send eligible process tools here.
  * - startToolCall `metaData.localExecution` (on a client-side tool call): the process to run.
  * - Tool call meta event `{ localExecution: { fallback: true, reason } }`: the widget couldn't start the process,
  *   so the server runs it instead. The tool call stays open and the server's result completes it.
@@ -125,6 +125,9 @@ export class LocalRobotHandler {
   private _cspBlocked = false;
   private _assistantMissing = false;
   private _disposed = false;
+  // Set by stopAll so that run() aborts if Stop fires while it's awaiting the check or process lookup.
+  // Reset at the start of each run so the next exchange can use the robot again.
+  private _cancelled = false;
   // Local jobs still running, so Stop can cancel them; and the ones Stop cancelled.
   private readonly _running = new Set<RobotProcess>();
   private readonly _stopped = new WeakSet<RobotProcess>();
@@ -172,6 +175,7 @@ export class LocalRobotHandler {
 
   /** Exchange start metadata for an agent with local robot tools. */
   public exchangeMetadata(): Record<string, string | boolean> {
+    this._cancelled = false;
     const reason = this.unavailableReason;
     return reason
       ? { [LOCAL_ROBOT_UNAVAILABLE_REASON_METADATA_KEY]: reason }
@@ -185,16 +189,14 @@ export class LocalRobotHandler {
   ): Promise<LocalRobotRunResult> {
     // Lazy init: load Robot.js and check for Assistant on first use, so the consent prompt only
     // fires when a local robot tool is actually invoked — not on agent load.
-    if (!this._robot) {
-      await this.waitForCheck(CONSENT_WAIT_MS);
-    }
-    if (this._disposed) return { kind: "cancelled" };
-    if (!this._robot || !this.isAvailable) {
-      return { kind: "fallback", reason: "robot-unavailable" };
+    if (!this.isAvailable) {
+      const available = await this.waitForCheck(CONSENT_WAIT_MS);
+      if (this._disposed || this._cancelled) return { kind: "cancelled" };
+      if (!available) return { kind: "fallback", reason: "robot-unavailable" };
     }
 
     const process = await this._findProcess(request.releaseKey);
-    if (this._disposed) return { kind: "cancelled" };
+    if (this._disposed || this._cancelled) return { kind: "cancelled" };
     if (!process) return { kind: "fallback", reason: "process-not-visible" };
 
     this._running.add(process);
@@ -221,6 +223,7 @@ export class LocalRobotHandler {
 
   /** Stops every local job still running, e.g. when the user presses Stop or leaves the widget. */
   public async stopAll(): Promise<void> {
+    this._cancelled = true;
     const robot = this._robot;
     const running = [...this._running];
     if (!robot || running.length === 0) return;
