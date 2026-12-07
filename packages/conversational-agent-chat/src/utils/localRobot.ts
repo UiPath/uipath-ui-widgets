@@ -164,7 +164,8 @@ export class LocalRobotHandler {
     // A CSP block also makes Robot.js report missing components, so check it first.
     if (this._cspBlocked) return "csp-blocked";
     if (this._failure) return this._failure;
-    return Date.now() - this._checkStartedAt >= CONSENT_WAIT_MS
+    return this._checkStartedAt > 0 &&
+      Date.now() - this._checkStartedAt >= CONSENT_WAIT_MS
       ? "consent-timeout"
       : "still-checking";
   }
@@ -185,13 +186,15 @@ export class LocalRobotHandler {
     // Lazy init: load Robot.js and check for Assistant on first use, so the consent prompt only
     // fires when a local robot tool is actually invoked — not on agent load.
     if (!this._robot) {
-      await this.check();
+      await this.waitForCheck(CONSENT_WAIT_MS);
     }
+    if (this._disposed) return { kind: "cancelled" };
     if (!this._robot || !this.isAvailable) {
       return { kind: "fallback", reason: "robot-unavailable" };
     }
 
     const process = await this._findProcess(request.releaseKey);
+    if (this._disposed) return { kind: "cancelled" };
     if (!process) return { kind: "fallback", reason: "process-not-visible" };
 
     this._running.add(process);

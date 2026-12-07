@@ -62,8 +62,8 @@ ConversationalAgentChat
 
 Process tools of a conversational agent can run on the user's own robot through Robot.js (`utils/localRobot.ts`). Only agents whose GET response has `hasLocalRobotTools` load Robot.js (a dynamic import).
 
-1. On agent load, the widget checks whether Assistant answers. Robot.js shows its consent prompt the first time a site connects. The widget handles `missing-components` itself, so Robot.js doesn't show its "Assistant is required" overlay.
-2. Each send waits up to 3s for that check, then starts the exchange with `metadata.localRobotAvailable: true`, or `metadata.localRobotUnavailableReason` (`csp-blocked`, `assistant-not-running`, `consent-timeout`, `still-checking`, `robot-error`).
+1. On agent load, the widget creates a `LocalRobotHandler` but does **not** load Robot.js or check Assistant yet. Robot.js is loaded lazily on first local tool use, so the consent prompt only fires when a process tool is actually invoked — not on agent load. The widget handles `missing-components` itself, so Robot.js doesn't show its "Assistant is required" overlay.
+2. Each exchange sends `metadata.localRobotAvailable: true` optimistically (no upfront check). The server uses this to know the widget supports local execution. If Robot.js can't start the process at tool-call time, the widget falls back via meta event.
 3. A client-side tool call with `metaData.localExecution` runs that process on the robot instead of showing the client-side tool form, and replies with `sendToolCallEnd` (output, error or cancelled).
 4. When it can't start the process there, the widget sends the tool call meta event `{ localExecution: { fallback: true, reason } }`. The tool call stays open and the server's result completes the card.
 5. Stop and unmount stop local jobs still running.
