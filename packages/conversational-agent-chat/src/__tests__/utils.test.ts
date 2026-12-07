@@ -419,6 +419,42 @@ describe("utils", () => {
 
       expect(mergeLiveMessages(snapshot, [])).toEqual(snapshot);
     });
+
+    describe("request bubbles", () => {
+      it("drops a request bubble whose message is in the snapshot, ignoring case", () => {
+        const result = mergeLiveMessages(
+          [msg("a"), msg("sdk-msg-1")],
+          [msg("req-1"), msg("reply-1")],
+          new Map([["req-1", "SDK-MSG-1"]]),
+        );
+
+        expect(result.map((m) => m.id)).toEqual(["a", "sdk-msg-1", "reply-1"]);
+      });
+
+      it("appends a request bubble whose message isn't in the snapshot yet", () => {
+        const result = mergeLiveMessages(
+          [msg("a")],
+          [msg("req-1"), msg("reply-1")],
+          new Map([["req-1", "SDK-MSG-1"]]),
+        );
+
+        expect(result.map((m) => m.id)).toEqual(["a", "req-1", "reply-1"]);
+      });
+
+      it("keeps the live objects, not copies", () => {
+        const bubble = msg("req-1");
+        const reply = msg("a", "streaming");
+
+        const result = mergeLiveMessages(
+          [msg("a", "old")],
+          [bubble, reply],
+          new Map([["req-1", "SDK-MSG-1"]]),
+        );
+
+        expect(result[0]).toBe(reply);
+        expect(result[1]).toBe(bubble);
+      });
+    });
   });
 
   describe("mapExchangesToChatMessages", () => {

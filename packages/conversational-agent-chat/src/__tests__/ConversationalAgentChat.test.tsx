@@ -199,6 +199,8 @@ let lastExchange: any = null;
 let exchangeStartHandler: any = null;
 let serverMessageStartHandler: any = null;
 let serverExchangeEndHandler: any = null;
+let serverExchangeErrorHandler: any = null;
+let ownExchangeEndHandler: any = null;
 
 // Prevent lint errors for handler variables that are assigned inside mocks
 void contentPartStartHandler;
@@ -207,13 +209,16 @@ void toolCallStartHandler;
 // An exchange the server (or another client) started on the session.
 const createMockServerExchange = (id = "srv-exc-1") => ({
   exchangeId: id,
-  onErrorStart: vi.fn(),
+  onErrorStart: vi.fn((handler: any) => {
+    serverExchangeErrorHandler = handler;
+  }),
   onMessageStart: vi.fn((handler: any) => {
     serverMessageStartHandler = handler;
   }),
   onExchangeEnd: vi.fn((handler: any) => {
     serverExchangeEndHandler = handler;
   }),
+  sendExchangeEnd: vi.fn(),
 });
 
 // Like the SDK, startEventMaybe holds the start event once it has been seen.
@@ -251,8 +256,34 @@ const createMockMessage = (overrides: Record<string, any> = {}) =>
     ...overrides,
   });
 
+// Starts an assistant text message through `onMessageStart` and streams one
+// chunk, if the widget subscribed to it.
+const streamMessage = (
+  onMessageStart: any,
+  messageId: string,
+  text = "Hello",
+) => {
+  let onChunk: any;
+  const contentPart = withStartEvent({
+    startEvent: { mimeType: "text/plain" },
+    onChunk: vi.fn((handler: any) => {
+      onChunk = handler;
+    }),
+    onContentPartEnd: vi.fn(),
+  });
+  onMessageStart(
+    createMockMessage({
+      messageId,
+      onContentPartStart: vi.fn((handler: any) => handler(contentPart)),
+    }),
+  );
+  onChunk?.({ data: text });
+  return onChunk;
+};
+
 // Imperative message builder mock
 let mockMessageBuilder: any = {
+  messageId: "SDK-MSG-1",
   sendContentPart: vi.fn().mockResolvedValue(undefined),
   startContentPart: vi.fn().mockReturnValue({
     sendContentPartEnd: vi.fn(),
@@ -355,13 +386,16 @@ vi.mock("@uipath/uipath-typescript/conversational-agent", () => {
             isEmitPaused: false,
             startExchange: vi.fn(() => {
               const exchange = {
+                exchangeId: "own-exc-1",
                 onErrorStart: vi.fn((handler: any) => {
                   exchangeErrorHandler = handler;
                 }),
                 onMessageStart: vi.fn((handler: any) => {
                   messageStartHandler = handler;
                 }),
-                onExchangeEnd: vi.fn(),
+                onExchangeEnd: vi.fn((handler: any) => {
+                  ownExchangeEndHandler = handler;
+                }),
                 sendExchangeEnd: vi.fn(),
                 startMessage: vi.fn(() => mockMessageBuilder),
               };
@@ -375,6 +409,7 @@ vi.mock("@uipath/uipath-typescript/conversational-agent", () => {
       };
     },
     SortOrder: { Descending: "descending", Ascending: "ascending" },
+    FeedbackRating: { Positive: "positive", Negative: "negative" },
     ConversationEndReason: {
       Completed: "completed",
       Failed: "failed",
@@ -433,6 +468,7 @@ describe("ConversationalAgentChat", () => {
     mockSdk = {} as any;
     mockChatService = createMockChatService();
     mockMessageBuilder = {
+      messageId: "SDK-MSG-1",
       sendContentPart: vi.fn().mockResolvedValue(undefined),
       startContentPart: vi.fn().mockReturnValue({
         sendContentPartEnd: vi.fn(),
@@ -453,6 +489,8 @@ describe("ConversationalAgentChat", () => {
     exchangeStartHandler = null;
     serverMessageStartHandler = null;
     serverExchangeEndHandler = null;
+    serverExchangeErrorHandler = null;
+    ownExchangeEndHandler = null;
     sessionControl.neverStarts = false;
     sessionLog.length = 0;
     settingsDialogProps.current = null;
@@ -3210,6 +3248,108 @@ describe("ConversationalAgentChat", () => {
       mockChatService.sendOutputStreamEvent.mockClear();
     };
 
+    const deferred = <T,>() => {
+      let resolve!: (value: T) => void;
+      let reject!: (error: unknown) => void;
+      const promise = new Promise<T>((res, rej) => {
+        resolve = res;
+        reject = rej;
+      });
+      return { promise, resolve, reject };
+    };
+
+    const historyWith = (
+      messageIds: string[],
+      nextCursor?: { value: string },
+    ) => ({
+      items: [
+        {
+          exchangeId: "hist-exc-1",
+          createdTime: "2024-01-01T10:00:00Z",
+          messages: messageIds.map((messageId) => ({
+            messageId,
+            role: "assistant",
+            createdTime: "2024-01-01T10:00:01Z",
+            contentParts: [],
+          })),
+        },
+      ],
+      nextCursor,
+      hasNextPage: !!nextCursor,
+    });
+
+    const renderChat = async () => {
+      render(<ConversationalAgentChat {...defaultProps} />);
+      await waitFor(
+        () => {
+          expect(mockChatService.on).toHaveBeenCalledWith(
+            "openConversation",
+            expect.any(Function),
+          );
+          expect(mockChatService.setHistory).toHaveBeenCalled();
+        },
+        { timeout: 3000 },
+      );
+    };
+
+    const openHandler = () =>
+      mockChatService.on.mock.calls.find(
+        (call: any) => call[0] === "openConversation",
+      )?.[1];
+
+    // Opens `id` with its history held back until `history.resolve`.
+    const startOpening = async (id: string) => {
+      const history = deferred<any>();
+      mockExchangesGetAll.mockReturnValueOnce(history.promise);
+      exchangeStartHandler = null;
+      const opening = openHandler()(id);
+      await waitFor(() => {
+        expect(sessionLog).toContain(`start:${id}`);
+        expect(exchangeStartHandler).toBeTruthy();
+      });
+      return { history, opening };
+    };
+
+    const streamServerMessage = (messageId: string) => {
+      exchangeStartHandler(createMockServerExchange());
+      let onChunk: any;
+      const contentPart = withStartEvent({
+        startEvent: { mimeType: "text/plain" },
+        onChunk: vi.fn((handler: any) => {
+          onChunk = handler;
+        }),
+        onContentPartEnd: vi.fn(),
+      });
+      serverMessageStartHandler(
+        createMockMessage({
+          messageId,
+          onContentPartStart: vi.fn((handler: any) => handler(contentPart)),
+        }),
+      );
+      onChunk({ data: "Hello from the Flow" });
+      return onChunk;
+    };
+
+    const onScreen = (id: string) =>
+      mockChatService.getConversation().find((m: any) => m.id === id);
+
+    const lastSetConversation = () =>
+      mockChatService.setConversation.mock.calls.at(-1)?.[0] as any[];
+
+    // The most recently registered handler; handlers re-register when their deps change.
+    const handler = (event: string) =>
+      mockChatService.on.mock.calls.findLast(
+        (call: any) => call[0] === event,
+      )?.[1] as any;
+
+    // Like Apollo's sendRequest: the request bubble is on screen before the
+    // Request event fires with that same object.
+    const sendOwnMessage = async (id: string) => {
+      const bubble = { id, role: "user", content: "Hi", attachments: [] };
+      mockChatService.getConversation().push(bubble);
+      await handler("request")(bubble);
+    };
+
     it("shows loading when the server starts an exchange", async () => {
       await setupSessionForConv1();
 
@@ -3361,93 +3501,6 @@ describe("ConversationalAgentChat", () => {
     });
 
     describe("while the opened conversation's history loads", () => {
-      const deferred = <T,>() => {
-        let resolve!: (value: T) => void;
-        let reject!: (error: unknown) => void;
-        const promise = new Promise<T>((res, rej) => {
-          resolve = res;
-          reject = rej;
-        });
-        return { promise, resolve, reject };
-      };
-
-      const historyWith = (
-        messageIds: string[],
-        nextCursor?: { value: string },
-      ) => ({
-        items: [
-          {
-            exchangeId: "hist-exc-1",
-            createdTime: "2024-01-01T10:00:00Z",
-            messages: messageIds.map((messageId) => ({
-              messageId,
-              role: "assistant",
-              createdTime: "2024-01-01T10:00:01Z",
-              contentParts: [],
-            })),
-          },
-        ],
-        nextCursor,
-        hasNextPage: !!nextCursor,
-      });
-
-      const renderChat = async () => {
-        render(<ConversationalAgentChat {...defaultProps} />);
-        await waitFor(
-          () => {
-            expect(mockChatService.on).toHaveBeenCalledWith(
-              "openConversation",
-              expect.any(Function),
-            );
-            expect(mockChatService.setHistory).toHaveBeenCalled();
-          },
-          { timeout: 3000 },
-        );
-      };
-
-      const openHandler = () =>
-        mockChatService.on.mock.calls.find(
-          (call: any) => call[0] === "openConversation",
-        )?.[1];
-
-      // Opens `id` with its history held back until `history.resolve`.
-      const startOpening = async (id: string) => {
-        const history = deferred<any>();
-        mockExchangesGetAll.mockReturnValueOnce(history.promise);
-        exchangeStartHandler = null;
-        const opening = openHandler()(id);
-        await waitFor(() => {
-          expect(sessionLog).toContain(`start:${id}`);
-          expect(exchangeStartHandler).toBeTruthy();
-        });
-        return { history, opening };
-      };
-
-      const streamServerMessage = (messageId: string) => {
-        exchangeStartHandler(createMockServerExchange());
-        let onChunk: any;
-        const contentPart = withStartEvent({
-          startEvent: { mimeType: "text/plain" },
-          onChunk: vi.fn((handler: any) => {
-            onChunk = handler;
-          }),
-          onContentPartEnd: vi.fn(),
-        });
-        serverMessageStartHandler(
-          createMockMessage({
-            messageId,
-            onContentPartStart: vi.fn((handler: any) => handler(contentPart)),
-          }),
-        );
-        onChunk({ data: "Hello from the Flow" });
-      };
-
-      const onScreen = (id: string) =>
-        mockChatService.getConversation().find((m: any) => m.id === id);
-
-      const lastSetConversation = () =>
-        mockChatService.setConversation.mock.calls.at(-1)?.[0] as any[];
-
       it("keeps a server message that the loaded history doesn't have yet", async () => {
         await renderChat();
         const { history, opening } = await startOpening("conv-1");
@@ -3468,8 +3521,7 @@ describe("ConversationalAgentChat", () => {
         await renderChat();
         const { history, opening } = await startOpening("conv-1");
 
-        streamServerMessage("srv-msg-1");
-        const live = onScreen("srv-msg-1");
+        const onChunk = streamServerMessage("srv-msg-1");
         await act(async () => {
           history.resolve(historyWith(["hist-msg-1", "srv-msg-1"]));
           await opening;
@@ -3477,10 +3529,16 @@ describe("ConversationalAgentChat", () => {
 
         const merged = lastSetConversation();
         expect(merged.map((m) => m.id)).toEqual(["hist-msg-1", "srv-msg-1"]);
-        expect(merged[1]).toBe(live);
+        expect(merged[1]).toMatchObject({
+          stream: true,
+          contentPartChunk: { text: "Hello from the Flow" },
+        });
+        // Later chunks still land on the item with that id.
+        onChunk({ data: " and more" });
+        expect(onScreen("srv-msg-1").contentPartChunk.text).toBe(" and more");
       });
 
-      it("drops on-screen items that aren't from a server-started exchange", async () => {
+      it("drops on-screen items not sent since the conversation was opened", async () => {
         await renderChat();
         mockChatService.sendResponse({
           id: "prev-msg-1",
@@ -3625,6 +3683,651 @@ describe("ConversationalAgentChat", () => {
         });
 
         expect(mockChatService.setShowLoading).not.toHaveBeenCalledWith(true);
+      });
+
+      describe("after reopening the conversation", () => {
+        it("shows the history copy, not the partial message from before reopening", async () => {
+          await renderChat();
+          await openConversation("conv-1");
+          streamServerMessage("srv-msg-1");
+          const { history, opening } = await startOpening("conv-1");
+          // The server keeps streaming the same exchange to the new session.
+          exchangeStartHandler(createMockServerExchange());
+          mockChatService.setShowLoading.mockClear();
+
+          await act(async () => {
+            history.resolve(historyWith(["hist-msg-1", "srv-msg-1"]));
+            await opening;
+          });
+
+          const merged = lastSetConversation();
+          expect(merged.map((m) => m.id)).toEqual(["hist-msg-1", "srv-msg-1"]);
+          expect(merged[1].contentPartChunk).toBeUndefined();
+          expect(mockChatService.setShowLoading).toHaveBeenLastCalledWith(true);
+          serverExchangeEndHandler();
+          expect(mockChatService.setShowLoading).toHaveBeenLastCalledWith(
+            false,
+          );
+        });
+
+        it("shows the history copy, not the partial own reply from before reopening", async () => {
+          await renderChat();
+          await openConversation("conv-1");
+          await sendOwnMessage("req-1");
+          streamMessage(messageStartHandler, "own-msg-1");
+          const { history, opening } = await startOpening("conv-1");
+          exchangeStartHandler(createMockServerExchange("own-exc-1"));
+
+          await act(async () => {
+            history.resolve(historyWith(["hist-msg-1", "own-msg-1"]));
+            await opening;
+          });
+
+          const merged = lastSetConversation();
+          expect(merged.map((m) => m.id)).toEqual(["hist-msg-1", "own-msg-1"]);
+          expect(merged[1].contentPartChunk).toBeUndefined();
+        });
+
+        it("ignores history from an earlier open of the same conversation", async () => {
+          await renderChat();
+          const first = await startOpening("conv-1");
+          await act(async () => {
+            await openHandler()("conv-2");
+          });
+          const second = await startOpening("conv-1");
+          await act(async () => {
+            second.history.resolve(
+              historyWith(["new-msg-1"], { value: "new-cursor" }),
+            );
+            await second.opening;
+          });
+          const callsAfterSecond =
+            mockChatService.setConversation.mock.calls.length;
+
+          await act(async () => {
+            first.history.resolve(
+              historyWith(["old-msg-1"], { value: "old-cursor" }),
+            );
+            await first.opening;
+          });
+          await act(async () => {
+            await handler("conversationLoadMore")();
+          });
+
+          expect(mockChatService.setConversation).toHaveBeenCalledTimes(
+            callsAfterSecond,
+          );
+          expect(mockExchangesGetAll).toHaveBeenLastCalledWith(
+            expect.objectContaining({ cursor: { value: "new-cursor" } }),
+          );
+        });
+      });
+
+      describe("tool widgets", () => {
+        const startToolCall = (overrides: Record<string, any> = {}) => {
+          exchangeStartHandler(createMockServerExchange());
+          let onToolCallEnd: any;
+          let onExecuting: any;
+          const toolCall = withStartEvent({
+            toolCallId: "tool-1",
+            startEvent: { toolName: "deleteFile", input: { path: "/tmp/x" } },
+            sendToolCallConfirm: vi.fn(),
+            sendToolCallEnd: vi.fn(),
+            onToolCallEnd: vi.fn((h: any) => {
+              onToolCallEnd = h;
+            }),
+            onExecutingToolCall: vi.fn((h: any) => {
+              onExecuting = h;
+            }),
+            ...overrides,
+          });
+          serverMessageStartHandler(
+            createMockMessage({
+              messageId: "srv-msg-1",
+              onToolCallStart: vi.fn((h: any) => h(toolCall)),
+            }),
+          );
+          return {
+            toolCall,
+            end: (output: unknown) => onToolCallEnd({ output, isError: false }),
+            execute: () => onExecuting(),
+          };
+        };
+
+        it("keeps a tool confirmation sent while the history loads, and updates it on approve", async () => {
+          await renderChat();
+          const { history, opening } = await startOpening("conv-1");
+          const { toolCall } = startToolCall({
+            startEvent: {
+              toolName: "deleteFile",
+              input: { path: "/tmp/x" },
+              requireConfirmation: true,
+            },
+          });
+
+          await act(async () => {
+            history.resolve(historyWith(["hist-msg-1"]));
+            await opening;
+          });
+          expect(lastSetConversation().map((m) => m.id)).toEqual([
+            "hist-msg-1",
+            "confirmation-tool-1",
+          ]);
+          onScreen("confirmation-tool-1").meta.onApprove({
+            input: { path: "/tmp/x" },
+          });
+
+          expect(onScreen("confirmation-tool-1").meta.isCompleted).toBe(true);
+          expect(toolCall.sendToolCallConfirm).toHaveBeenCalledWith({
+            approved: true,
+            input: { path: "/tmp/x" },
+          });
+        });
+
+        it("keeps a tool call sent while the history loads, and completes it in place", async () => {
+          await renderChat();
+          const { history, opening } = await startOpening("conv-1");
+          const { end } = startToolCall();
+
+          await act(async () => {
+            history.resolve(historyWith(["hist-msg-1"]));
+            await opening;
+          });
+          expect(lastSetConversation().map((m) => m.id)).toEqual([
+            "hist-msg-1",
+            "tool-1",
+          ]);
+          end("deleted");
+
+          const conversation = mockChatService.getConversation();
+          expect(conversation.map((m: any) => m.id)).toEqual([
+            "hist-msg-1",
+            "tool-1",
+          ]);
+          expect(onScreen("tool-1").meta.output).toBe("deleted");
+        });
+
+        it("keeps a client-side tool input sent while the history loads, and completes it on submit", async () => {
+          await renderChat();
+          const { history, opening } = await startOpening("conv-1");
+          const { toolCall, execute } = startToolCall({
+            startEvent: {
+              toolName: "create_plan",
+              input: {},
+              isClientSideTool: true,
+              outputSchema: {
+                type: "object",
+                properties: { title: { type: "string" } },
+              },
+            },
+          });
+          execute();
+
+          await act(async () => {
+            history.resolve(historyWith(["hist-msg-1"]));
+            await opening;
+          });
+          expect(lastSetConversation().map((m) => m.id)).toContain(
+            "client-side-tool-tool-1",
+          );
+          onScreen("client-side-tool-tool-1").meta.onSubmit({ title: "Plan" });
+
+          expect(onScreen("client-side-tool-tool-1").meta.isCompleted).toBe(
+            true,
+          );
+          expect(toolCall.sendToolCallEnd).toHaveBeenCalledWith({
+            output: { title: "Plan" },
+            isError: false,
+          });
+        });
+      });
+
+      describe("own messages", () => {
+        it("keeps a message sent while the history loads, and its reply", async () => {
+          await renderChat();
+          const { history, opening } = await startOpening("conv-1");
+          await sendOwnMessage("req-1");
+          streamMessage(messageStartHandler, "own-msg-1");
+
+          await act(async () => {
+            history.resolve(historyWith(["hist-msg-1"]));
+            await opening;
+          });
+
+          expect(lastSetConversation().map((m) => m.id)).toEqual([
+            "hist-msg-1",
+            "req-1",
+            "own-msg-1",
+          ]);
+        });
+
+        it("shows the history copy of a message sent while the history loads, if the history has it", async () => {
+          await renderChat();
+          const { history, opening } = await startOpening("conv-1");
+          await sendOwnMessage("req-1");
+          const onChunk = streamMessage(messageStartHandler, "own-msg-1");
+
+          // The SDK message id may come back from the service in another case.
+          await act(async () => {
+            history.resolve(historyWith(["sdk-msg-1", "own-msg-1"]));
+            await opening;
+          });
+
+          const merged = lastSetConversation();
+          expect(merged.map((m) => m.id)).toEqual(["sdk-msg-1", "own-msg-1"]);
+          expect(merged[1]).toMatchObject({
+            stream: true,
+            contentPartChunk: { text: "Hello" },
+          });
+          onChunk({ data: " again" });
+          expect(onScreen("own-msg-1").contentPartChunk.text).toBe(" again");
+        });
+      });
+
+      it("sends feedback for a server message kept while the history loads", async () => {
+        const createFeedback = vi.fn();
+        mockConversationsGetAll.mockResolvedValue({
+          items: [
+            {
+              id: "conv-1",
+              label: "First Chat",
+              lastActivityTime: "2024-01-01T10:00:00Z",
+              exchanges: { createFeedback },
+            },
+          ],
+          nextCursor: undefined,
+          hasNextPage: false,
+        });
+        await renderChat();
+        const { history, opening } = await startOpening("conv-1");
+        streamServerMessage("srv-msg-1");
+        await act(async () => {
+          history.resolve(historyWith(["hist-msg-1"]));
+          await opening;
+        });
+
+        act(() =>
+          handler("feedback")({
+            message: onScreen("srv-msg-1"),
+            action: { details: { isPositive: true } },
+          }),
+        );
+        fireEvent.click(await screen.findByRole("button", { name: "Submit" }));
+
+        expect(createFeedback).toHaveBeenCalledWith(
+          "srv-exc-1",
+          expect.objectContaining({ comment: "" }),
+        );
+      });
+    });
+
+    describe("after the user leaves the conversation", () => {
+      const flowAgent = () => ({
+        id: defaultProps.agentId,
+        folderId: defaultProps.folderId,
+        name: "Test Flow",
+        processType: "Flow",
+        conversations: { create: mockCreate },
+      });
+
+      const clearChatWrites = () => {
+        mockChatService.sendResponse.mockClear();
+        mockChatService.setError.mockClear();
+        mockChatService.setShowLoading.mockClear();
+        mockChatService.setWaiting.mockClear();
+        mockChatService.sendOutputStreamEvent.mockClear();
+      };
+
+      const expectNoChatWrites = () => {
+        expect(mockChatService.sendResponse).not.toHaveBeenCalled();
+        expect(mockChatService.setError).not.toHaveBeenCalled();
+        expect(mockChatService.setShowLoading).not.toHaveBeenCalled();
+        expect(mockChatService.setWaiting).not.toHaveBeenCalled();
+        expect(mockChatService.sendOutputStreamEvent).not.toHaveBeenCalled();
+      };
+
+      it("ignores a Flow's reply that continues after the user opened another conversation", async () => {
+        mockGetById.mockResolvedValue(flowAgent());
+        await renderChat();
+        await openConversation("conv-1");
+        exchangeStartHandler(createMockServerExchange());
+        const onMessageStart = serverMessageStartHandler;
+        const onError = serverExchangeErrorHandler;
+        const onEnd = serverExchangeEndHandler;
+        exchangeStartHandler = null;
+        await openConversation("conv-2");
+        clearChatWrites();
+
+        streamMessage(onMessageStart, "srv-msg-1");
+        onError({ message: "boom" });
+        onEnd();
+
+        expectNoChatWrites();
+      });
+
+      it("ignores chunks of a message that started before the user opened another conversation", async () => {
+        await renderChat();
+        await openConversation("conv-1");
+        exchangeStartHandler(createMockServerExchange());
+        let onChunk: any;
+        const contentPart = withStartEvent({
+          startEvent: { mimeType: "text/plain" },
+          onChunk: vi.fn((h: any) => {
+            onChunk = h;
+          }),
+          onContentPartEnd: vi.fn(),
+        });
+        serverMessageStartHandler(
+          createMockMessage({
+            messageId: "srv-msg-1",
+            onContentPartStart: vi.fn((h: any) => h(contentPart)),
+          }),
+        );
+        exchangeStartHandler = null;
+        await openConversation("conv-2");
+        clearChatWrites();
+
+        onChunk({ data: "more" });
+
+        expect(mockChatService.sendResponse).not.toHaveBeenCalled();
+      });
+
+      it("ignores the reply to the user's own message after they opened another conversation", async () => {
+        mockGetById.mockResolvedValue(flowAgent());
+        await renderChat();
+        await openConversation("conv-1");
+        await sendOwnMessage("req-1");
+        const onMessageStart = messageStartHandler;
+        const onError = exchangeErrorHandler;
+        const onEnd = ownExchangeEndHandler;
+        exchangeStartHandler = null;
+        await openConversation("conv-2");
+        clearChatWrites();
+
+        streamMessage(onMessageStart, "own-msg-1");
+        onError({ message: "boom" });
+        onEnd();
+
+        expectNoChatWrites();
+      });
+
+      it("doesn't render the previous conversation's reply in a new chat", async () => {
+        await renderChat();
+        await openConversation("conv-1");
+        exchangeStartHandler(createMockServerExchange());
+        const onMessageStart = serverMessageStartHandler;
+        const onError = serverExchangeErrorHandler;
+        act(() => handler("newChat")());
+        clearChatWrites();
+
+        streamMessage(onMessageStart, "srv-msg-1");
+        onError({ message: "boom" });
+
+        expect(mockChatService.sendResponse).not.toHaveBeenCalled();
+        expect(mockChatService.setError).not.toHaveBeenCalled();
+      });
+
+      it("ignores a reply from the previous conversation after the host opens another", async () => {
+        const { rerender } = render(
+          <ConversationalAgentChat
+            {...defaultProps}
+            existingConversationId="conv-x"
+          />,
+        );
+        await waitFor(() => expect(sessionLog).toContain("start:conv-x"), {
+          timeout: 3000,
+        });
+        exchangeStartHandler(createMockServerExchange());
+        const onMessageStart = serverMessageStartHandler;
+
+        rerender(
+          <ConversationalAgentChat
+            {...defaultProps}
+            existingConversationId="conv-y"
+          />,
+        );
+        await waitFor(() => expect(sessionLog).toContain("start:conv-y"), {
+          timeout: 3000,
+        });
+        mockChatService.sendResponse.mockClear();
+        streamMessage(onMessageStart, "srv-msg-1");
+
+        expect(mockChatService.sendResponse).not.toHaveBeenCalled();
+      });
+
+      it("ignores a session failure from a conversation the user left", async () => {
+        await renderChat();
+        await openConversation("conv-1");
+        const failConv1 = lastSessionHelper.onErrorStart.mock.calls[0][0];
+
+        // conv-2 is active before conv-1's session is torn down.
+        const opening = openHandler()("conv-2");
+        failConv1({ message: "boom" });
+        await act(async () => {
+          await opening;
+        });
+        await waitFor(() => expect(sessionLog.at(-1)).toBe("start:conv-2"));
+        await handler("request")({ content: "Hi", attachments: [] });
+
+        expect(mockChatService.setError).not.toHaveBeenCalledWith("boom");
+        expect(lastSessionHelper.startExchange).toHaveBeenCalledTimes(1);
+      });
+
+      it("doesn't show an error when a send fails after the user opened another conversation", async () => {
+        await renderChat();
+        await openConversation("conv-1");
+        const content = deferred<void>();
+        mockMessageBuilder.sendContentPart.mockReturnValueOnce(content.promise);
+        const sending = handler("request")({ content: "Hi", attachments: [] });
+        await waitFor(() =>
+          expect(mockMessageBuilder.sendContentPart).toHaveBeenCalled(),
+        );
+        await openConversation("conv-2");
+        mockChatService.setError.mockClear();
+
+        content.reject(new Error("socket closed"));
+        await sending;
+
+        expect(mockChatService.setError).not.toHaveBeenCalled();
+        expect(mockTrackTelemetry).toHaveBeenCalledWith(
+          "CAC.SendMessage",
+          "CAC.Error",
+          { error: "socket closed" },
+        );
+      });
+
+      it("drops a load-more page of a conversation the user left", async () => {
+        await renderChat();
+        mockExchangesGetAll.mockResolvedValueOnce(
+          historyWith(["conv1-msg-1"], { value: "conv1-cursor" }),
+        );
+        await act(async () => {
+          await openHandler()("conv-1");
+        });
+        const page = deferred<any>();
+        mockExchangesGetAll.mockReturnValueOnce(page.promise);
+        const loading = handler("conversationLoadMore")();
+        mockExchangesGetAll.mockResolvedValueOnce(
+          historyWith(["conv2-msg-1"], { value: "conv2-cursor" }),
+        );
+        await act(async () => {
+          await openHandler()("conv-2");
+        });
+        mockChatService.prependOlderMessages.mockClear();
+
+        await act(async () => {
+          page.resolve(
+            historyWith(["conv1-old-msg"], { value: "conv1-older" }),
+          );
+          await loading;
+        });
+        expect(mockChatService.prependOlderMessages).not.toHaveBeenCalled();
+        await act(async () => {
+          await handler("conversationLoadMore")();
+        });
+
+        expect(mockExchangesGetAll).toHaveBeenLastCalledWith(
+          expect.objectContaining({ cursor: { value: "conv2-cursor" } }),
+        );
+      });
+    });
+
+    describe("ending and stopping", () => {
+      it("finishes the reply and clears loading when the conversation ends mid-reply", async () => {
+        await setupSessionForConv1();
+        exchangeStartHandler(createMockServerExchange());
+        act(() => conversationEndHandler({ reason: "completed" }));
+
+        streamMessage(serverMessageStartHandler, "srv-msg-1");
+        serverExchangeEndHandler();
+
+        expect(mockChatService.sendResponse).toHaveBeenCalledWith(
+          expect.objectContaining({ id: "srv-msg-1" }),
+        );
+        expect(mockChatService.setShowLoading).toHaveBeenLastCalledWith(false);
+      });
+
+      it("doesn't end a server-started exchange on Stop for non-Flow agents, but clears loading", async () => {
+        await setupSessionForConv1();
+        const exchange = createMockServerExchange();
+        exchangeStartHandler(exchange);
+
+        handler("stopResponse")();
+
+        expect(exchange.sendExchangeEnd).not.toHaveBeenCalled();
+        expect(mockChatService.setError).not.toHaveBeenCalledWith(
+          "Response stopped",
+          "warn",
+        );
+        expect(mockChatService.setShowLoading).toHaveBeenLastCalledWith(false);
+        expect(mockChatService.setWaiting).toHaveBeenLastCalledWith(false);
+      });
+
+      it("doesn't end a server-started exchange when the user opens another conversation", async () => {
+        await setupSessionForConv1();
+        // Like Apollo: stopResponse fires the StopResponse event.
+        mockChatService.stopResponse.mockImplementation(() =>
+          handler("stopResponse")(),
+        );
+        const exchange = createMockServerExchange();
+        exchangeStartHandler(exchange);
+        exchangeStartHandler = null;
+
+        await openConversation("conv-2");
+
+        expect(exchange.sendExchangeEnd).not.toHaveBeenCalled();
+        expect(mockChatService.setError).not.toHaveBeenCalledWith(
+          "Response stopped",
+          "warn",
+        );
+      });
+
+      it("stops the user's own reply when a server exchange started during it", async () => {
+        await setupSessionForConv1();
+        await sendOwnMessage("req-1");
+        const ownExchange = lastExchange;
+        const serverExchange = createMockServerExchange();
+        exchangeStartHandler(serverExchange);
+
+        handler("stopResponse")();
+
+        expect(ownExchange.sendExchangeEnd).toHaveBeenCalledTimes(1);
+        expect(serverExchange.sendExchangeEnd).not.toHaveBeenCalled();
+        expect(mockChatService.setError).toHaveBeenCalledWith(
+          "Response stopped",
+          "warn",
+        );
+      });
+
+      it("doesn't end the user's own exchange on Stop after it ended", async () => {
+        await setupSessionForConv1();
+        await sendOwnMessage("req-1");
+        const ownExchange = lastExchange;
+        ownExchangeEndHandler();
+
+        handler("stopResponse")();
+
+        expect(ownExchange.sendExchangeEnd).not.toHaveBeenCalled();
+      });
+
+      it("keeps the own exchange active when an overlapping server exchange ends", async () => {
+        await setupSessionForConv1();
+        exchangeStartHandler(createMockServerExchange());
+        const serverEnd = serverExchangeEndHandler;
+        await sendOwnMessage("req-1");
+        const ownExchange = lastExchange;
+
+        serverEnd();
+        handler("stopResponse")();
+
+        expect(ownExchange.sendExchangeEnd).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    describe("clearing the opened conversation's loading state", () => {
+      it("clears the chat on New Chat while a conversation's history loads, and never applies that history", async () => {
+        await renderChat();
+        const { history, opening } = await startOpening("conv-1");
+        mockChatService.setConversation.mockClear();
+
+        act(() => handler("newChat")());
+        expect(mockChatService.setConversation).toHaveBeenCalledWith([]);
+        await act(async () => {
+          history.resolve(historyWith(["conv1-msg-1"]));
+          await opening;
+        });
+
+        expect(mockChatService.setConversation).toHaveBeenCalledTimes(1);
+      });
+
+      it("clears the deleted conversation's messages when the active one is deleted", async () => {
+        await renderChat();
+        await act(async () => {
+          await openHandler()("conv-1");
+        });
+        mockChatService.setConversation.mockClear();
+
+        await act(async () => {
+          await handler("deleteConversation")("conv-1");
+        });
+
+        expect(mockChatService.setConversation).toHaveBeenCalledWith([]);
+      });
+
+      it("keeps only items sent during the load when the opened conversation's history fails to load", async () => {
+        await renderChat();
+        mockChatService.sendResponse({ id: "prev-msg-1" });
+        const { history, opening } = await startOpening("conv-1");
+        await sendOwnMessage("req-1");
+        streamMessage(messageStartHandler, "own-msg-1");
+
+        await act(async () => {
+          history.reject(new Error("network down"));
+          await opening;
+        });
+
+        expect(lastSetConversation().map((m) => m.id)).toEqual([
+          "req-1",
+          "own-msg-1",
+        ]);
+        expect(mockChatService.setError).toHaveBeenCalledWith(
+          expect.stringContaining("network down"),
+        );
+      });
+
+      it("clears the chat and shows an error when the opened conversation's history fails to load", async () => {
+        await renderChat();
+        mockExchangesGetAll.mockRejectedValueOnce(new Error("network down"));
+        mockChatService.setConversation.mockClear();
+
+        await act(async () => {
+          await openHandler()("conv-1");
+        });
+
+        expect(mockChatService.setConversation).toHaveBeenCalledWith([]);
+        expect(mockChatService.setError).toHaveBeenCalledWith(
+          expect.stringContaining("network down"),
+        );
       });
     });
   });
@@ -4742,6 +5445,71 @@ describe("ConversationalAgentChat", () => {
       return pending;
     };
 
+    describe("in FullTrace, after the user opens another conversation", () => {
+      const latest = (event: string) =>
+        mockChatService.on.mock.calls.findLast(
+          (call: any) => call[0] === event,
+        )?.[1] as any;
+
+      // Sends on conv-123 (trace-1), then opens conv-2 (trace-2).
+      const sendThenOpenConv2 = async (message: Record<string, any> = {}) => {
+        mockAgentWithDisplayMode("FullTrace");
+        mockConversationsGetAll.mockResolvedValue({
+          items: [
+            {
+              id: "conv-2",
+              label: "Second Chat",
+              lastActivityTime: "2024-01-02T10:00:00Z",
+              traceId: "trace-2",
+            },
+          ],
+          nextCursor: undefined,
+          hasNextPage: false,
+        });
+        render(<ConversationalAgentChat {...defaultProps} />);
+        await waitFor(() => expect(latest("request")).toBeTruthy(), {
+          timeout: 3000,
+        });
+        await latest("request")({ content: "Hi", attachments: [] });
+        const staleMessageStart = messageStartHandler;
+        if (Object.keys(message).length > 0) {
+          staleMessageStart(createMockMessage(message));
+        }
+        await act(async () => {
+          await latest("openConversation")("conv-2");
+        });
+        await waitFor(() => expect(sessionLog).toContain("start:conv-2"));
+        return staleMessageStart;
+      };
+
+      it("doesn't poll the opened conversation's trace for a message from the one the user left", async () => {
+        const staleMessageStart = await sendThenOpenConv2();
+        mockTracesGetById.mockClear();
+
+        staleMessageStart(createMockMessage());
+        await act(async () => {});
+
+        expect(mockTracesGetById).not.toHaveBeenCalled();
+      });
+
+      it("keeps polling the opened conversation's trace when a message from the one the user left ends", async () => {
+        let staleMessageEnd: any;
+        await sendThenOpenConv2({
+          onMessageEnd: vi.fn((h: any) => {
+            staleMessageEnd = h;
+          }),
+        });
+        await latest("request")({ content: "Hi", attachments: [] });
+        messageStartHandler(createMockMessage({ messageId: "msg-2" }));
+        const clearIntervalSpy = vi.spyOn(globalThis, "clearInterval");
+
+        staleMessageEnd();
+
+        expect(clearIntervalSpy).not.toHaveBeenCalled();
+        clearIntervalSpy.mockRestore();
+      });
+    });
+
     it("in FullTrace, drops a trace response that resolves after switching conversations", async () => {
       mockAgentWithDisplayMode("FullTrace");
       const pending = holdTraceRequest();
@@ -5422,6 +6190,20 @@ describe("ConversationalAgentChat", () => {
         expect(create).toHaveBeenCalledTimes(1);
         expect(sessionLog).toEqual(["start:conv-new"]);
         expect(lastSessionHelper.startExchange).toHaveBeenCalledTimes(1);
+      });
+
+      it("in debug mode, renders the reply to the first message after creating the conversation", async () => {
+        const create = vi.fn().mockResolvedValue(conversation("conv-new"));
+        mockGetById.mockResolvedValue(agentWith(create));
+        render(<ConversationalAgentChat {...defaultProps} isDebugMode />);
+        await waitForHandlers();
+
+        await handler("request")({ content: "Hi", attachments: [] });
+        streamMessage(messageStartHandler, "reply-1");
+
+        expect(mockChatService.sendResponse).toHaveBeenCalledWith(
+          expect.objectContaining({ id: "reply-1" }),
+        );
       });
 
       it("creates nothing and starts no session when no agent resolves", async () => {

@@ -111,6 +111,23 @@ import FilePreviewer from "./components/FilePreviewer";
 const i18n = getI18n();
 
 const TOOL_CONFIRMATION_WIDGET_ID_PREFIX = "confirmation-";
+
+type Activation = {
+  conversation: ConversationCreateResponse | null;
+  // Ids of chat items sent while this activation was current. The history merge keeps only these.
+  sentIds: Set<string>;
+  // Apollo request-bubble id -> SDK message id of the user message it became.
+  requestMessageIds: Map<string, string>;
+};
+
+const createActivation = (
+  conversation: ConversationCreateResponse | null,
+): Activation => ({
+  conversation,
+  sentIds: new Set(),
+  requestMessageIds: new Map(),
+});
+
 const CONNECTION_READINESS_CARD = "cas-connection-readiness";
 const CONNECTION_READINESS_CARD_ID = "connection-readiness-card";
 // Exchanges per page when lazily loading a conversation's history. Pages are
@@ -235,10 +252,12 @@ export const ConversationalAgentChat = ({
   );
   // The active conversation. The state drives the session effect, and the ref
   // is for Apollo's handlers, which are registered once. Each activation is a
-  // new object, so reopening a conversation restarts its session.
-  const [activation, setActivation] = useState<{
-    conversation: ConversationCreateResponse | null;
-  }>({ conversation: null });
+  // new object, so reopening a conversation restarts its session, and
+  // callbacks compare it by identity to tell whether they're still current.
+  const [activation, setActivation] = useState<Activation>(() =>
+    createActivation(null),
+  );
+  const activationRef = useRef(activation);
   const activeConversationRef = useRef<ConversationCreateResponse | null>(null);
   // The create in flight, shared by everything waiting on a conversation.
   const pendingCreate = useRef<Promise<ConversationCreateResponse> | null>(
@@ -372,9 +391,10 @@ export const ConversationalAgentChat = ({
   // Bumped on New Chat to force a fresh <InputsPage> mount with cleared form state.
   const [inputsInstance, setInputsInstance] = useState(0);
   const activeExchange = useRef<ExchangeStream | null>(null);
-  // Exchanges the server started on the active conversation's session. Their
-  // messages can render before the opened conversation's history loads.
-  const serverExchangeIds = useRef(new Set<string>());
+  // The open exchange this tab started. Stop ends only this one: a
+  // server-started exchange may be another client's reply, and may become
+  // `activeExchange` while ours still streams.
+  const ownExchange = useRef<ExchangeStream | null>(null);
   const [feedbackDialogOpen, setFeedbackDialogOpen] = useState(false);
   const [feedbackIsPositive, setFeedbackIsPositive] = useState(false);
   const pendingFeedback = useRef<AutopilotChatActionPayload | null>(null);
@@ -514,10 +534,22 @@ export const ConversationalAgentChat = ({
   }, [stopTracePolling]);
 
   const setupExchangeHandlers = useCallback(
-    (exchange: ExchangeStream) => {
+    (exchange: ExchangeStream, activation: Activation) => {
       if (!chatService) return;
 
+      // Once the user leaves this activation (switch, New Chat, reopen), its
+      // exchange's events and its widgets' clicks must not touch the chat.
+      const isCurrent = () => activationRef.current === activation;
+      const send = (
+        response: Parameters<AutopilotChatService["sendResponse"]>[0],
+      ) => {
+        if (!isCurrent()) return;
+        activation.sentIds.add(response.id!);
+        chatService.sendResponse(response);
+      };
+
       exchange.onErrorStart((error: ErrorStartHandlerArgs) => {
+        if (!isCurrent()) return;
         trackTelemetry(TelemetryEvent.SendMessage, TelemetryStatus.Error, {
           error: error.message,
         });
@@ -525,13 +557,16 @@ export const ConversationalAgentChat = ({
       });
 
       exchange.onMessageStart((message: MessageStream) => {
+        if (!isCurrent()) return;
         // No start event when the session joined mid-stream; skip those
         // (startEvent would throw), here and for content parts / tool calls.
         if (!message.startEventMaybe) return;
         if (message.startEvent.role === "assistant") {
           if (toolDisplayModeRef.current === "FullTrace") {
             startTracePolling();
-            message.onMessageEnd(() => stopTracePolling(true));
+            message.onMessageEnd(() => {
+              if (isCurrent()) stopTracePolling(true);
+            });
           }
 
           const messageId = message.messageId;
@@ -552,7 +587,7 @@ export const ConversationalAgentChat = ({
             >,
             done = false,
           ) => {
-            chatService.sendResponse({
+            send({
               id: messageId,
               contentPartChunk,
               created_at: messageTimestamp,
@@ -628,7 +663,7 @@ export const ConversationalAgentChat = ({
             const pending = pendingToolCalls.get(toolCallId);
             if (!pending || pending.spinnerSent) return;
             pending.spinnerSent = true;
-            chatService.sendResponse({
+            send({
               id: toolCallId,
               content: t("performing_action_message", {
                 action: pending.toolName,
@@ -663,7 +698,7 @@ export const ConversationalAgentChat = ({
             const createdAt = new Date().toISOString();
 
             const sendUpdate = (isCompleted: boolean, wasRejected: boolean) => {
-              chatService.sendResponse({
+              send({
                 id: widgetMessageId,
                 content: t("tool_confirmation_required"),
                 created_at: createdAt,
@@ -683,10 +718,12 @@ export const ConversationalAgentChat = ({
             };
 
             const handleApprove = (endValue: { input?: unknown }) => {
+              if (!isCurrent()) return;
               sendUpdate(true, false);
               params.onApprove(endValue.input);
             };
             const handleCancel = () => {
+              if (!isCurrent()) return;
               sendUpdate(true, true);
               params.onCancel();
             };
@@ -695,6 +732,7 @@ export const ConversationalAgentChat = ({
           };
 
           message.onToolCallStart((toolCall: ToolCallStream) => {
+            if (!isCurrent()) return;
             if (!toolCall.startEventMaybe) return;
             const startEvent = toolCall.startEvent;
             const startTimeIso = new Date().toISOString();
@@ -723,7 +761,7 @@ export const ConversationalAgentChat = ({
                 sendToolCallSpinner(toolCall.toolCallId);
               }
               const endTimeIso = new Date().toISOString();
-              chatService.sendResponse({
+              send({
                 id: toolCall.toolCallId,
                 content: t("performing_action_message", {
                   action: startEvent.toolName,
@@ -745,6 +783,7 @@ export const ConversationalAgentChat = ({
             };
 
             toolCall.onToolCallEnd((endEvent: ToolCallEndEvent) => {
+              if (!isCurrent()) return;
               completeToolCallSpinner(
                 endEvent.output,
                 endEvent.isError ?? false,
@@ -753,6 +792,7 @@ export const ConversationalAgentChat = ({
 
             // Handle client-side tool execution
             toolCall.onExecutingToolCall(() => {
+              if (!isCurrent()) return;
               if (!isClientSideTool) return;
 
               const clientSideWidgetId = `client-side-tool-${toolCall.toolCallId}`;
@@ -762,7 +802,7 @@ export const ConversationalAgentChat = ({
                 properties: {},
               }) as Record<string, unknown>;
 
-              chatService.sendResponse({
+              send({
                 id: clientSideWidgetId,
                 content: t("performing_action_message", {
                   action: startEvent.toolName,
@@ -776,6 +816,7 @@ export const ConversationalAgentChat = ({
                   inputSchema: outputSchemaObj,
                   isCompleted: false,
                   onSubmit: (formData: Record<string, unknown>) => {
+                    if (!isCurrent()) return;
                     const conversation = chatService.getConversation();
                     const messageToUpdate = conversation?.find(
                       (m) => m.id === clientSideWidgetId,
@@ -790,6 +831,7 @@ export const ConversationalAgentChat = ({
                     });
                   },
                   onCancel: () => {
+                    if (!isCurrent()) return;
                     const conversation = chatService.getConversation();
                     const messageToUpdate = conversation?.find(
                       (m) => m.id === clientSideWidgetId,
@@ -838,8 +880,11 @@ export const ConversationalAgentChat = ({
       });
 
       exchange.onExchangeEnd(() => {
+        if (!isCurrent()) return;
         stopTracePolling(true);
-        activeExchange.current = null;
+        // Another exchange may have started since; it's still open.
+        if (activeExchange.current === exchange) activeExchange.current = null;
+        if (ownExchange.current === exchange) ownExchange.current = null;
         chatService.sendOutputStreamEvent({ turnComplete: true });
         chatService.setShowLoading(false);
         chatService.setWaiting(false);
@@ -859,8 +904,10 @@ export const ConversationalAgentChat = ({
       sessionReady.current = createDeferred();
       sessionNeedsRestart.current = false;
       activeConversationRef.current = conversation;
-      serverExchangeIds.current = new Set();
-      setActivation({ conversation });
+      const next = createActivation(conversation);
+      activationRef.current = next;
+      setActivation(next);
+      return next;
     },
     [],
   );
@@ -1088,6 +1135,8 @@ export const ConversationalAgentChat = ({
     if (!chatService || !conversation || ended || readOnly) {
       return;
     }
+    // Superseded before this effect ran; the newer activation's effect starts the session.
+    if (activationRef.current !== activation) return;
     const conversationId = conversation.id;
     const ready = sessionReady.current;
     // A new session replaces a failed one.
@@ -1130,20 +1179,24 @@ export const ConversationalAgentChat = ({
     const startedExchanges = new WeakSet<ExchangeStream>();
     sessionHelper.onExchangeStart((exchange) => {
       if (session.current !== sessionHelper) return;
-      // The user may have switched conversations before this session ends.
-      if (activeConversationRef.current?.id !== conversationId) return;
+      // The user may have left this activation before this session ends.
+      if (activationRef.current !== activation) return;
       if (startedExchanges.has(exchange)) return;
       startedExchanges.add(exchange);
-      serverExchangeIds.current.add(exchange.exchangeId);
       activeExchange.current = exchange;
       chatService.setWaiting(true);
       chatService.setShowLoading(true);
-      sessionCallbacksRef.current.setupExchangeHandlers(exchange);
+      sessionCallbacksRef.current.setupExchangeHandlers(exchange, activation);
     });
     // On a failed start, show the error and reset the gate. The next send starts
     // a new session.
     const failSession = (message: string) => {
-      if (session.current !== sessionHelper) return;
+      if (
+        session.current !== sessionHelper ||
+        activationRef.current !== activation
+      ) {
+        return;
+      }
       session.current = null;
       sessionReady.current = createDeferred();
       sessionNeedsRestart.current = true;
@@ -1182,6 +1235,7 @@ export const ConversationalAgentChat = ({
         sessionReady.current = createDeferred();
       }
       activeExchange.current = null;
+      ownExchange.current = null;
     };
   }, [activation, chatService, readOnly, sessionAttempt]);
 
@@ -1238,6 +1292,7 @@ export const ConversationalAgentChat = ({
     clearEndedState();
     activateConversation(null);
     activeExchange.current = null;
+    ownExchange.current = null;
     exchangesCursor.current = undefined;
     storedAgentInputs.current = {};
     resetTraceState();
@@ -1252,6 +1307,9 @@ export const ConversationalAgentChat = ({
 
   const onNewChat = useCallback(() => {
     resetConversation();
+    // A history load in flight for the left conversation won't apply, so it
+    // won't hide Apollo's loading skeleton; this does (and clears the chat on delete).
+    chatService?.setConversation([]);
     if (hasRequiredInputs(inputSchemaState)) {
       // Show the inputs form again, cleared (the key change remounts it). The
       // conversation is created on submit.
@@ -1263,6 +1321,7 @@ export const ConversationalAgentChat = ({
     fetchConnectionReadiness();
     trackTelemetry(TelemetryEvent.NewChat, TelemetryStatus.Success);
   }, [
+    chatService,
     fetchConnectionReadiness,
     inputSchemaState,
     resetConversation,
@@ -1387,6 +1446,7 @@ export const ConversationalAgentChat = ({
         chatService?.stopResponse();
         return;
       }
+      let activation: Activation | undefined;
       try {
         // required for debug-mode hosts that need to gate agent execution on the first user message
         onUserMessageSentRef.current?.({ content: data.content });
@@ -1401,12 +1461,17 @@ export const ConversationalAgentChat = ({
           setSessionAttempt((n) => n + 1);
         }
         const sessionHelper = await sessionReady.current.promise;
+        // Read after the await: a create or restart above replaces the activation.
+        activation = activationRef.current;
         const exchange = sessionHelper.startExchange();
+        ownExchange.current = exchange;
         chatService?.setWaiting(true);
         chatService?.setShowLoading(true);
         activeExchange.current = exchange;
-        setupExchangeHandlers(exchange);
+        setupExchangeHandlers(exchange, activation);
         const message = exchange.startMessage({});
+        activation.sentIds.add(data.id);
+        activation.requestMessageIds.set(data.id, message.messageId);
         await message.sendContentPart({
           mimeType: "text/plain",
           data: data.content,
@@ -1434,6 +1499,7 @@ export const ConversationalAgentChat = ({
         trackTelemetry(TelemetryEvent.SendMessage, TelemetryStatus.Error, {
           error: errorMessage,
         });
+        if (activation && activationRef.current !== activation) return;
         chatService?.setError(t("error_send_message", { errorMessage }));
       }
     },
@@ -1588,6 +1654,8 @@ export const ConversationalAgentChat = ({
     async (id: string) => {
       if (!chatService) return;
 
+      let activation: Activation | undefined;
+      let historyApplied = false;
       try {
         chatService.stopResponse();
         chatService.clearError();
@@ -1597,7 +1665,7 @@ export const ConversationalAgentChat = ({
         if (!selectedConversation) return;
 
         resetTraceState();
-        activateConversation(selectedConversation);
+        activation = activateConversation(selectedConversation);
         exchangesCursor.current = undefined;
         // Set before the transcript loads: an ended conversation has no session,
         // so a send in the meantime must be blocked.
@@ -1609,23 +1677,23 @@ export const ConversationalAgentChat = ({
         const { exchanges, nextCursor } = await fetchExchanges(
           selectedConversation.id,
         );
-        if (activeConversationRef.current?.id !== selectedConversation.id) {
-          return;
-        }
+        // Compared by identity: reopening the same conversation is a new activation.
+        if (activationRef.current !== activation) return;
         exchangesCursor.current = nextCursor;
-        // The session is already open, so a server-started message may have
-        // rendered while the history loaded; keep it. Tool calls carry no
-        // exchangeId, so one started in this window shows after a reload.
+        // The session is already open, so items may have rendered while the
+        // history loaded (replies, tool widgets, the user's own sends); keep
+        // those, and nothing else that's on screen.
+        const { sentIds, requestMessageIds } = activation;
         const liveMessages = chatService
           .getConversation()
-          .filter((message) =>
-            serverExchangeIds.current.has(message.meta?.exchangeId),
-          );
+          .filter((message) => sentIds.has(message.id));
         const messages = mergeLiveMessages(
           mapExchangesToChatMessages(exchanges, toolDisplayModeRef.current),
           liveMessages,
+          requestMessageIds,
         );
         chatService.setConversation(messages);
+        historyApplied = true;
         setHasMessages(messages.length > 0);
         // setConversation hides the loading state; a server exchange may
         // still be open.
@@ -1651,7 +1719,15 @@ export const ConversationalAgentChat = ({
           },
         );
       } catch (err) {
-        if (activeConversationRef.current?.id !== id) return;
+        if (activation && activationRef.current !== activation) return;
+        if (activation && !historyApplied) {
+          // Hides Apollo's loading skeleton. Keep only what was sent during the
+          // load; the rest belongs to the previous conversation.
+          const { sentIds } = activation;
+          chatService.setConversation(
+            chatService.getConversation().filter((m) => sentIds.has(m.id)),
+          );
+        }
         const errorMessage = err instanceof Error ? err.message : String(err);
         trackTelemetry(TelemetryEvent.OpenConversation, TelemetryStatus.Error, {
           conversationId: id,
@@ -1678,6 +1754,7 @@ export const ConversationalAgentChat = ({
   // requesting once the cursor is exhausted.
   const onConversationLoadMore = useCallback(async () => {
     if (!chatService) return;
+    const activation = activationRef.current;
     const conversationId = activeConversationRef.current?.id;
     if (!conversationId || !exchangesCursor.current) {
       chatService.prependOlderMessages([], true);
@@ -1688,6 +1765,7 @@ export const ConversationalAgentChat = ({
         conversationId,
         exchangesCursor.current,
       );
+      if (activationRef.current !== activation) return;
       exchangesCursor.current = nextCursor;
       chatService.prependOlderMessages(
         mapExchangesToChatMessages(exchanges, toolDisplayModeRef.current),
@@ -1695,6 +1773,7 @@ export const ConversationalAgentChat = ({
       );
       applyTraceSpans(traceSpansRef.current);
     } catch (err) {
+      if (activationRef.current !== activation) return;
       chatService.prependOlderMessages([], true);
       const errorMessage = err instanceof Error ? err.message : String(err);
       trackTelemetry(TelemetryEvent.OpenConversation, TelemetryStatus.Error, {
@@ -2042,15 +2121,14 @@ export const ConversationalAgentChat = ({
   const onStopResponse = useCallback(() => {
     if (!chatService) return;
     stopTracePolling(true);
-    if (activeExchange.current) {
-      // Flows own their exchange; a client exchange end strands them. Switching
-      // conversations still fires StopResponse.
-      if (!isFlowAgentRef.current) {
-        activeExchange.current.sendExchangeEnd();
-        chatService.setError(t("response_stopped_message"), "warn");
-      }
-      activeExchange.current = null;
+    // Flows own their exchange; a client exchange end strands them. Switching
+    // conversations still fires StopResponse.
+    if (ownExchange.current && !isFlowAgentRef.current) {
+      ownExchange.current.sendExchangeEnd();
+      chatService.setError(t("response_stopped_message"), "warn");
     }
+    ownExchange.current = null;
+    activeExchange.current = null;
     chatService.sendOutputStreamEvent({ turnComplete: true });
     chatService.setShowLoading(false);
     chatService.setWaiting(false);

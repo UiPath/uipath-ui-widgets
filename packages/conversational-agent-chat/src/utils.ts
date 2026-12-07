@@ -290,17 +290,29 @@ export const mapExchangesToChatMessages = (
     }),
   );
 
-// The live copy wins over the snapshot's: it may still be streaming, and later
-// chunks are appended to the item with that id.
+// Merges items sent since the conversation was opened (`live`) into its loaded
+// history (`snapshot`). The live copy wins over the snapshot's: it may still be
+// streaming, and later chunks are appended to the item with that id.
+// `requestMessageIds` maps a request bubble's id to its SDK message id; a bubble
+// whose message is already in the history is shown by the history copy.
 export const mergeLiveMessages = (
   snapshot: AutopilotChatMessage[],
   live: AutopilotChatMessage[],
+  requestMessageIds: ReadonlyMap<string, string> = new Map(),
 ): AutopilotChatMessage[] => {
-  const liveById = new Map(live.map((message) => [message.id, message]));
   const snapshotIds = new Set(snapshot.map((message) => message.id));
+  // The service may return the SDK's message id in another case.
+  const snapshotIdsLower = new Set(
+    snapshot.map((message) => message.id.toLowerCase()),
+  );
+  const kept = live.filter((message) => {
+    const persistedId = requestMessageIds.get(message.id);
+    return !persistedId || !snapshotIdsLower.has(persistedId.toLowerCase());
+  });
+  const liveById = new Map(kept.map((message) => [message.id, message]));
   return [
     ...snapshot.map((message) => liveById.get(message.id) ?? message),
-    ...live.filter((message) => !snapshotIds.has(message.id)),
+    ...kept.filter((message) => !snapshotIds.has(message.id)),
   ];
 };
 
