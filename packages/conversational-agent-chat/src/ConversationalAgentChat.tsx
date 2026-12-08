@@ -841,11 +841,12 @@ export const ConversationalAgentChat = ({
 
       exchange.onExchangeEnd(() => {
         stopTracePolling(true);
-        // A stopped exchange can end after the next send started; that turn's request keeps its place.
+        // A stopped exchange can end after the next send started; that turn
+        // stays active and its request keeps its place.
         if (activeExchange.current === exchange) {
           ownTurnRequestId.current = null;
+          activeExchange.current = null;
         }
-        activeExchange.current = null;
         chatService.sendOutputStreamEvent({ turnComplete: true });
         chatService.setShowLoading(false);
         chatService.setWaiting(false);

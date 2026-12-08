@@ -6038,6 +6038,21 @@ describe("ConversationalAgentChat", () => {
 
         expect(ids()).toEqual(["req-1", "m-async", "req-2"]);
       });
+
+      it("still clears it when the next turn ends after a stopped exchange ended late", async () => {
+        await setup();
+        await sendRequest("req-1");
+        const stopped = lastExchange;
+        act(() => handler("stopResponse")());
+        await sendRequest("req-2");
+        const current = lastExchange;
+        act(() => stopped.onExchangeEnd.mock.calls[0][0]());
+        act(() => current.onExchangeEnd.mock.calls[0][0]());
+
+        await endAsync();
+
+        expect(ids()).toEqual(["req-1", "req-2", "m-async"]);
+      });
     });
 
     it("replaces a partially saved message from the history with the finished one", async () => {
