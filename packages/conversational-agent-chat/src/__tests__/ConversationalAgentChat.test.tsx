@@ -16,7 +16,6 @@ import { FontVariantToken } from "@uipath/apollo-core";
 import { StrictMode } from "react";
 
 // Mock @uipath/apollo-react
-vi.mock("@uipath/apollo-react/core/fonts/font.css", () => ({}));
 
 // Stub FilePreviewer so citation-preview tests stay off the pdfjs stack.
 vi.mock("../components/FilePreviewer", () => ({

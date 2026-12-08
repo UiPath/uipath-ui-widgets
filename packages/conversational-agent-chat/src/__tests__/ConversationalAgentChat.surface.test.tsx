@@ -6,8 +6,6 @@ import type { UiPath } from "@uipath/uipath-typescript/core";
 
 const conversationalAgentCtorCalls: any[] = [];
 
-vi.mock("@uipath/apollo-react/core/fonts/font.css", () => ({}));
-
 vi.mock("@uipath/apollo-react/material/components", () => ({
   ApChat: () => <div data-testid="ap-chat" />,
   AutopilotChatMode: { Embedded: "embedded" },

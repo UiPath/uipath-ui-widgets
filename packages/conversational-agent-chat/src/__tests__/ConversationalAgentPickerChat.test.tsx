@@ -6,8 +6,6 @@ import userEvent from "@testing-library/user-event";
 import { UiPath } from "@uipath/uipath-typescript/core";
 import { ConversationalAgentPickerChat } from "../ConversationalAgentPickerChat";
 
-vi.mock("@uipath/apollo-react/core/fonts/font.css", () => ({}));
-
 const mockTrackTelemetry = vi.fn();
 vi.mock("../utils/telemetryUtils", () => ({
   trackTelemetry: (...args: any[]) => mockTrackTelemetry(...args),

@@ -4,8 +4,6 @@ import { act, render, waitFor } from "@testing-library/react";
 import { ConversationalAgentChat } from "../ConversationalAgentChat";
 import type { UiPath } from "@uipath/uipath-typescript/core";
 
-vi.mock("@uipath/apollo-react/core/fonts/font.css", () => ({}));
-
 vi.mock("@uipath/apollo-react/material/components", () => ({
   ApChat: () => <div data-testid="ap-chat" />,
   AutopilotChatMode: { Embedded: "embedded" },
