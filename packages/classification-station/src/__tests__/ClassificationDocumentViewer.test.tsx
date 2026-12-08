@@ -42,6 +42,17 @@ const element = (container: HTMLElement, tag = TAG) =>
   container.querySelector(tag) as any;
 
 describe("ClassificationDocumentViewer", () => {
+  it("hands the element the original's file name", () => {
+    const { container } = render(
+      <ClassificationDocumentViewer
+        artifacts={{ ...viewerArtifacts, originalFileName: "請求書.pdf" }}
+        documentId="doc-1"
+      />,
+    );
+
+    expect(element(container).originalFileName).toBe("請求書.pdf");
+  });
+
   it("hands the element the document, and nothing to classify", () => {
     const { container } = render(
       <ClassificationDocumentViewer

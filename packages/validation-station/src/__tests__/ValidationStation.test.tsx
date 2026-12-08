@@ -101,6 +101,22 @@ describe("ValidationStation", () => {
     });
   });
 
+  it("hands the element the original's file name", async () => {
+    mockUseSubcomponentArtifacts.mockImplementation((source: any) =>
+      resolved(source, {
+        artifacts: { ...mockArtifacts, originalFileName: "請求書.pdf" },
+      }),
+    );
+    const { container } = render(<ValidationStation {...baseProps} />);
+
+    await waitFor(() => {
+      const el = container.querySelector(
+        "ui-du-validation-station-standalone-wc-element",
+      ) as any;
+      expect(el.getAttribute("originalfilename")).toBe("請求書.pdf");
+    });
+  });
+
   it("renders error when artifact resolution returns an error", async () => {
     mockUseSubcomponentArtifacts.mockImplementation((source: any) =>
       resolved(source, { artifacts: null, error: "Something went wrong" }),

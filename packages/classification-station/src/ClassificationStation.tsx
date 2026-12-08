@@ -88,6 +88,7 @@ export function ClassificationStation<R extends CsRepresentation = "du">({
     dom: artifacts.dom,
     text: artifacts.text,
     original: artifacts.original,
+    originalFileName: artifacts.originalFileName,
     ...classificationInputs<R>(artifacts),
     customizationInfo: artifacts.customizationInfo,
     // Last on purpose: the element shows an idle screen until `documentId`

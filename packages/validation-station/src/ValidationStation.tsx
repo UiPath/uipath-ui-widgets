@@ -126,6 +126,7 @@ export const ValidationStation: React.FC<ValidationStationProps> = ({
     text: gate.artifacts.text,
     customizationInfo: gate.artifacts.customizationInfo,
     original: gate.artifacts.original,
+    originalFileName: gate.artifacts.originalFileName,
     options,
     save,
     discardChanges,

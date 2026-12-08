@@ -101,7 +101,7 @@ It does what the cloud Classification Station in Action Center does, so either r
 - **Never** reports an exception: route `onReportException` yourself, typically via `OrchestratorDuModule.submitExceptionReport(...)`.
 
 > **Info: `CsDocumentArtifacts`**
-> `{ docTypes, classificationResults, dom, text, original, customizationInfo? }` — `docTypes` is the taxonomy's `DocumentTypes` array, not the taxonomy itself, and `original` is the document as a base64 data URL. `classificationResults: null` is meaningful: it loads an unclassified file.
+> `{ docTypes, classificationResults, dom, text, original, originalFileName?, customizationInfo? }` — `docTypes` is the taxonomy's `DocumentTypes` array, not the taxonomy itself, and `original` is the document as a base64 data URL. `originalFileName`, such as `invoice.pdf`, names the copy "Download document" saves (unset, `document.<ext>`); with `sdk` + `data` it comes from the task's `OriginalDocumentFileName`. `classificationResults: null` is meaningful: it loads an unclassified file.
 
 ### Owning the round-trip
 

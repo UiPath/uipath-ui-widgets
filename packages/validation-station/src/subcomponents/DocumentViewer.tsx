@@ -70,14 +70,22 @@ export const DocumentViewer: React.FC<DocumentViewerProps> = ({
 
   const gate = resolveArtifacts(error, wcReady, artifacts);
   if (!gate.ready) return gate.fallback;
-  const { text, original, dom, taxonomy, extractionResult, customizationInfo } =
-    gate.artifacts;
+  const {
+    text,
+    original,
+    originalFileName,
+    dom,
+    taxonomy,
+    extractionResult,
+    customizationInfo,
+  } = gate.artifacts;
 
   const props: IDocumentViewerStandaloneWcJsxProps = {
     ...commonProps,
     options,
     text,
     document: original,
+    documentName: originalFileName,
     dom,
     taxonomy,
     extractionResult,

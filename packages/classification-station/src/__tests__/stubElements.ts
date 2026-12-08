@@ -11,6 +11,7 @@ const INPUTS = [
   "dom",
   "text",
   "original",
+  "originalFileName",
   "docTypes",
   "classificationResults",
   "customizationInfo",

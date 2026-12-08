@@ -93,6 +93,7 @@ for (const base of [
           predictedExtractionResult: unknown = undefined;
           dom: unknown = undefined;
           document: unknown = undefined;
+          documentName: unknown = undefined;
         },
       );
     }
@@ -503,6 +504,17 @@ describe("DocumentViewer IXP document inputs", () => {
     expect(el.dom).toBe(ixpArtifacts.dom);
     expect(el.document).toBe(ixpArtifacts.original);
     expect(el.getAttribute("text")).toBe(ixpArtifacts.text);
+  });
+
+  it("names the element's document after the original's file name", () => {
+    const artifacts = { ...ixpArtifacts, originalFileName: "請求書.pdf" };
+    mockUseSubcomponentArtifacts.mockReturnValue(readyState({ artifacts }));
+    const { container } = render(<DocumentViewer artifacts={artifacts} />);
+    const el = container.querySelector(
+      "ui-du-document-viewer-standalone-wc-element",
+    ) as any;
+
+    expect(el.documentName).toBe("請求書.pdf");
   });
 });
 

@@ -95,6 +95,7 @@ export const ClassificationDocumentViewer: React.FC<
     dom: artifacts.dom,
     text: artifacts.text,
     original: artifacts.original,
+    originalFileName: artifacts.originalFileName,
     customizationInfo: artifacts.customizationInfo,
     // Last: the element waits for it, so it mounts once with its data in place.
     documentId,

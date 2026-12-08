@@ -128,5 +128,22 @@ export async function fetchBucketArtifacts(
     text,
     customizationInfo,
     original,
+    originalFileName: originalDocumentFileName(data),
   };
+}
+
+/**
+ * The task's `OriginalDocumentFileName`, which the DU activities set on the
+ * task data although the SDK's `ContentValidationData` does not declare it.
+ */
+function originalDocumentFileName(
+  data: DuFramework.ContentValidationData,
+): string | undefined {
+  const { OriginalDocumentFileName } = data as {
+    OriginalDocumentFileName?: unknown;
+  };
+  return typeof OriginalDocumentFileName === "string" &&
+    OriginalDocumentFileName
+    ? OriginalDocumentFileName
+    : undefined;
 }

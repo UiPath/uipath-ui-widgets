@@ -134,6 +134,12 @@ export interface CsViewerArtifacts {
   /** The original document as a base64 data URL — drives the viewer. */
   original: string | undefined;
   /**
+   * The original's file name, such as `invoice.pdf`. "Download document" saves
+   * the copy under it; unset, the copy is `document.<ext>`. Self-fetching fills
+   * it from the task's `OriginalDocumentFileName`.
+   */
+  originalFileName?: string;
+  /**
    * Station customization. Unset, every customization is off
    * (`{ FeatureCustomization: null }`).
    */

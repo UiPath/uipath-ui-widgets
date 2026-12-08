@@ -65,6 +65,19 @@ beforeEach(() => {
 const element = (container: HTMLElement) => container.querySelector(TAG) as any;
 
 describe("ClassificationStation", () => {
+  it("hands the element the original's file name", () => {
+    mockUseResolvedArtifacts.mockReturnValue({
+      artifacts: { ...mockArtifacts, originalFileName: "請求書.pdf" },
+      error: null,
+      documentId: "doc-123",
+    });
+    const { container } = render(
+      <ClassificationStation sdk={sdk} data={data} />,
+    );
+
+    expect(element(container).originalFileName).toBe("請求書.pdf");
+  });
+
   it("hands the element its artifacts and defaults as properties", () => {
     const { container } = render(
       <ClassificationStation sdk={sdk} data={data} />,

@@ -92,6 +92,26 @@ describe("fetchBucketArtifacts", () => {
     });
   });
 
+  it("names the original after the task's OriginalDocumentFileName", async () => {
+    serve(allFiles());
+    const result = await fetchBucketArtifacts(mockBucketService, {
+      ...mockData,
+      OriginalDocumentFileName: "請求書.pdf",
+    });
+
+    expect(result.originalFileName).toBe("請求書.pdf");
+  });
+
+  it("leaves the original unnamed when the task names no file", async () => {
+    serve(allFiles());
+    const result = await fetchBucketArtifacts(mockBucketService, {
+      ...mockData,
+      OriginalDocumentFileName: "",
+    });
+
+    expect(result.originalFileName).toBeUndefined();
+  });
+
   it("scopes every read to the folder, FolderKey winning over FolderId", async () => {
     serve(allFiles());
     await fetchBucketArtifacts(mockBucketService, {

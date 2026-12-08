@@ -140,5 +140,6 @@ export async function fetchBucketArtifacts(
     text,
     customizationInfo: customizationInfo as ICustomizationInfoDTO,
     original,
+    originalFileName: data.OriginalDocumentFileName || undefined,
   };
 }

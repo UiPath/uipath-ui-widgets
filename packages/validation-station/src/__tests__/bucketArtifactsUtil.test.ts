@@ -223,6 +223,37 @@ describe("fetchBucketArtifacts", () => {
     );
   });
 
+  it("names the original after the task's OriginalDocumentFileName", async () => {
+    mockGetReadUri.mockResolvedValue({ uri: "https://example.com/f" });
+    vi.spyOn(globalThis, "fetch").mockImplementation(() =>
+      Promise.resolve(new Response("{}")),
+    );
+
+    const result = await fetchBucketArtifacts(mockBucketService, {
+      ...mockData,
+      OriginalDocumentFileName: "請求書.pdf",
+    });
+
+    expect(result.originalFileName).toBe("請求書.pdf");
+  });
+
+  it.each([undefined, "", 42])(
+    "leaves the original unnamed when OriginalDocumentFileName is %s",
+    async (OriginalDocumentFileName) => {
+      mockGetReadUri.mockResolvedValue({ uri: "https://example.com/f" });
+      vi.spyOn(globalThis, "fetch").mockImplementation(() =>
+        Promise.resolve(new Response("{}")),
+      );
+
+      const result = await fetchBucketArtifacts(mockBucketService, {
+        ...mockData,
+        OriginalDocumentFileName,
+      });
+
+      expect(result.originalFileName).toBeUndefined();
+    },
+  );
+
   it("still loads the other five artifacts without a CustomizationInfoPath", async () => {
     mockGetReadUri.mockImplementation(({ path }: { path: string }) =>
       Promise.resolve({ uri: `https://example.com/${path}` }),
