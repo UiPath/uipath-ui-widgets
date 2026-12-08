@@ -35,6 +35,7 @@ ConversationalAgentChat
 2. **Exchange Flow** - Each message triggers `startExchange()` with handlers attached via `setupExchangeHandlers()`.
 3. **Chunk Streaming** - Text chunks are sent to the UI immediately with `stream: true`, final complete response with `stream: false, done: true`.
 4. **Tool Calls** - Displayed using `MessageWidget.ApolloAgentsToolCall` with input parameters, status, and results.
+5. **Exchanges Started Elsewhere** - Exchanges started elsewhere are fetched and appended when they end.
 
 ## Conversation Management
 

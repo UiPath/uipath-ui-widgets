@@ -33,6 +33,7 @@ import {
   ConversationEndReason,
   ErrorStartHandlerArgs,
   ExchangeGetResponse,
+  Exchanges,
   ConnectionState,
   ExchangeStream,
   FeedbackRating,
@@ -120,6 +121,9 @@ const EXCHANGES_PAGE_SIZE = 15;
 // `sessionStarted`, so if it never arrives, surface an error instead of
 // leaving the send silently pending.
 const SESSION_START_TIMEOUT_MS = 30_000;
+// Bounds the fetch of an exchange started elsewhere: merges apply in order, so
+// a hung request would hold back every later one.
+const EXCHANGE_FETCH_TIMEOUT_MS = 30_000;
 // How long a conversation create can take before we show an error.
 const CONVERSATION_CREATE_TIMEOUT_MS = 30_000;
 // Backend limit on ConversationSchema.label.
@@ -371,6 +375,13 @@ export const ConversationalAgentChat = ({
   // Bumped on New Chat to force a fresh <InputsPage> mount with cleared form state.
   const [inputsInstance, setInputsInstance] = useState(0);
   const activeExchange = useRef<ExchangeStream | null>(null);
+  // Apollo id of this tab's request bubble while its reply is in flight.
+  // Messages from exchanges started elsewhere go above it, so our reply stays
+  // last (Apollo groups a reply with the last assistant message).
+  const ownTurnRequestId = useRef<string | null>(null);
+  // Settles once the active conversation's history is on screen (false if it
+  // failed), so an ended exchange isn't merged into a transcript being replaced.
+  const transcriptReady = useRef<Promise<boolean>>(Promise.resolve(true));
   const [feedbackDialogOpen, setFeedbackDialogOpen] = useState(false);
   const [feedbackIsPositive, setFeedbackIsPositive] = useState(false);
   const pendingFeedback = useRef<AutopilotChatActionPayload | null>(null);
@@ -830,6 +841,10 @@ export const ConversationalAgentChat = ({
 
       exchange.onExchangeEnd(() => {
         stopTracePolling(true);
+        // A stopped exchange can end after the next send started; that turn's request keeps its place.
+        if (activeExchange.current === exchange) {
+          ownTurnRequestId.current = null;
+        }
         activeExchange.current = null;
         chatService.sendOutputStreamEvent({ turnComplete: true });
         chatService.setShowLoading(false);
@@ -849,6 +864,7 @@ export const ConversationalAgentChat = ({
       sessionReady.current.reject(new ConversationReplacedError());
       sessionReady.current = createDeferred();
       sessionNeedsRestart.current = false;
+      transcriptReady.current = Promise.resolve(true);
       activeConversationRef.current = conversation;
       setActivation({ conversation });
     },
@@ -1047,20 +1063,132 @@ export const ConversationalAgentChat = ({
     chatServiceRef.current?.clearError();
   }, []);
 
+  // One exchange with its messages, oldest first. Leaves the history cursor alone.
+  const fetchExchange = useCallback(
+    async (conversationId: string, exchangeId: string) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error("Timed out fetching the exchange")),
+          EXCHANGE_FETCH_TIMEOUT_MS,
+        );
+      });
+      try {
+        return await Promise.race([
+          new Exchanges(sdk, {
+            ...(externalUserId ? { externalUserId } : {}),
+            surfaceName,
+            surfaceVersion,
+          }).getById(conversationId, exchangeId, {
+            messageSort: SortOrder.Ascending,
+          }),
+          timeout,
+        ]);
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+    [sdk, externalUserId, surfaceName, surfaceVersion],
+  );
+
+  // Merges a fetched exchange this tab didn't start into the screen: adds its
+  // messages that are missing and replaces stale ones. `isCurrent` is false
+  // once the session that saw it is gone.
+  const applyEndedExchange = useCallback(
+    async (
+      conversationId: string,
+      exchangeId: string,
+      fetched: Promise<ExchangeGetResponse>,
+      isCurrent: () => boolean,
+    ) => {
+      try {
+        const exchange = await fetched;
+        if (!(await transcriptReady.current) || !isCurrent()) return;
+        const chat = chatServiceRef.current;
+        if (!chat) return;
+        const current = chat.getConversation() ?? [];
+        const indexById = new Map(current.map((m, i) => [m.id, i]));
+        const next = [...current];
+        const added: AutopilotChatMessage[] = [];
+        const changed: AutopilotChatMessage[] = [];
+        for (const message of mapExchangesToChatMessages(
+          [exchange],
+          toolDisplayModeRef.current,
+        )) {
+          const index = indexById.get(message.id);
+          if (index === undefined) {
+            added.push(message);
+            changed.push(message);
+          } else if (
+            // History may hold a message saved mid-exchange; the finished one wins.
+            JSON.stringify(current[index]) !== JSON.stringify(message)
+          ) {
+            next[index] = message;
+            changed.push(message);
+          }
+        }
+        if (changed.length === 0) return;
+
+        const requestId = ownTurnRequestId.current;
+        const requestIndex = requestId
+          ? next.findIndex((m) => m.id === requestId)
+          : -1;
+        const at = requestIndex === -1 ? next.length : requestIndex;
+        chat.setConversation([
+          ...next.slice(0, at),
+          ...added,
+          ...next.slice(at),
+        ]);
+        setHasMessages(true);
+        const traceId = activeConversationRef.current?.traceId;
+        const toolCalls = changed.filter(
+          (m) => m.widget === MessageWidget.ApolloAgentsToolCall,
+        );
+        if (
+          toolDisplayModeRef.current === "FullTrace" &&
+          traceId &&
+          toolCalls.length > 0
+        ) {
+          // A replaced tool call lost its span tree; let the trace re-send it.
+          for (const m of toolCalls)
+            sentToolCallMetaJsonRef.current.delete(m.id);
+          void fetchAndApplyTrace(traceId);
+        }
+      } catch (err) {
+        trackTelemetry(TelemetryEvent.OpenConversation, TelemetryStatus.Error, {
+          conversationId,
+          exchangeId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    },
+    [fetchAndApplyTrace],
+  );
+
   // Read by the session handlers, so a locale change or a new callback doesn't
   // restart the session.
   const sessionCallbacksRef = useRef({
     applyEndedState,
     setConversationHistory,
+    fetchExchange,
+    applyEndedExchange,
     t,
   });
   useLayoutEffect(() => {
     sessionCallbacksRef.current = {
       applyEndedState,
       setConversationHistory,
+      fetchExchange,
+      applyEndedExchange,
       t,
     };
-  }, [applyEndedState, setConversationHistory, t]);
+  }, [
+    applyEndedState,
+    setConversationHistory,
+    fetchExchange,
+    applyEndedExchange,
+    t,
+  ]);
 
   // Starts a session for the active conversation once the chat is up, and ends
   // it when the conversation changes or the widget unmounts. Ended and
@@ -1112,6 +1240,42 @@ export const ConversationalAgentChat = ({
       activeConversationRef.current = { ...active, endedTime, endReason };
       sessionCallbacksRef.current.applyEndedState(endReason);
     });
+    // Exchanges this tab didn't start (a Flow's async message, another tab's
+    // reply, a queued service message) are shown once they end, from what CAS
+    // persisted.
+    let disposed = false;
+    const isCurrent = () =>
+      !disposed && activeConversationRef.current?.id === conversationId;
+    const otherExchanges = new Set<string>();
+    // Fetched at once but merged one at a time, in end order, so a slower
+    // fetch can't land after a later exchange.
+    let merges: Promise<void> = Promise.resolve();
+    sessionHelper.onExchangeStart((exchange) => {
+      const { exchangeId } = exchange;
+      if (
+        exchange === activeExchange.current ||
+        otherExchanges.has(exchangeId)
+      ) {
+        return;
+      }
+      otherExchanges.add(exchangeId);
+      let ended = false;
+      exchange.onExchangeEnd(() => {
+        if (ended) return; // CAS may repeat the end
+        ended = true;
+        const { fetchExchange, applyEndedExchange } =
+          sessionCallbacksRef.current;
+        const fetched = fetchExchange(conversationId, exchangeId);
+        // Its failure is handled when its merge runs; until then it isn't unhandled.
+        fetched.catch(() => {});
+        merges = merges
+          .then(() =>
+            applyEndedExchange(conversationId, exchangeId, fetched, isCurrent),
+          )
+          // Its catch reports telemetry, which could itself throw.
+          .catch(() => {});
+      });
+    });
     // On a failed start, show the error and reset the gate. The next send starts
     // a new session.
     const failSession = (message: string) => {
@@ -1141,6 +1305,7 @@ export const ConversationalAgentChat = ({
     });
     ready.resolve(sessionHelper);
     return () => {
+      disposed = true;
       clearTimeout(startTimeout);
       try {
         sessionHelper.sendSessionEnd();
@@ -1210,6 +1375,7 @@ export const ConversationalAgentChat = ({
     clearEndedState();
     activateConversation(null);
     activeExchange.current = null;
+    ownTurnRequestId.current = null;
     exchangesCursor.current = undefined;
     storedAgentInputs.current = {};
     resetTraceState();
@@ -1359,6 +1525,7 @@ export const ConversationalAgentChat = ({
         chatService?.stopResponse();
         return;
       }
+      ownTurnRequestId.current = data.id;
       try {
         // required for debug-mode hosts that need to gate agent execution on the first user message
         onUserMessageSentRef.current?.({ content: data.content });
@@ -1402,6 +1569,9 @@ export const ConversationalAgentChat = ({
       } catch (err) {
         // The user left the conversation this send was waiting on.
         if (err instanceof ConversationReplacedError) return;
+        if (ownTurnRequestId.current === data.id) {
+          ownTurnRequestId.current = null;
+        }
         const errorMessage = err instanceof Error ? err.message : String(err);
         trackTelemetry(TelemetryEvent.SendMessage, TelemetryStatus.Error, {
           error: errorMessage,
@@ -1553,6 +1723,7 @@ export const ConversationalAgentChat = ({
     async (id: string) => {
       if (!chatService) return;
 
+      let transcript: Deferred<boolean> | undefined;
       try {
         chatService.stopResponse();
         chatService.clearError();
@@ -1563,6 +1734,8 @@ export const ConversationalAgentChat = ({
 
         resetTraceState();
         activateConversation(selectedConversation);
+        transcript = createDeferred<boolean>();
+        transcriptReady.current = transcript.promise;
         exchangesCursor.current = undefined;
         // Set before the transcript loads: an ended conversation has no session,
         // so a send in the meantime must be blocked.
@@ -1577,6 +1750,7 @@ export const ConversationalAgentChat = ({
           toolDisplayModeRef.current,
         );
         chatService.setConversation(messages);
+        transcript.resolve(true);
         setHasMessages(messages.length > 0);
         if (selectedConversation.endedTime) {
           applyEndedState(selectedConversation.endReason);
@@ -1596,6 +1770,7 @@ export const ConversationalAgentChat = ({
           },
         );
       } catch (err) {
+        transcript?.resolve(false);
         const errorMessage = err instanceof Error ? err.message : String(err);
         trackTelemetry(TelemetryEvent.OpenConversation, TelemetryStatus.Error, {
           conversationId: id,
@@ -1984,6 +2159,7 @@ export const ConversationalAgentChat = ({
   const onStopResponse = useCallback(() => {
     if (!chatService) return;
     stopTracePolling(true);
+    ownTurnRequestId.current = null;
     if (activeExchange.current) {
       // Flows own their exchange; a client exchange end strands them. Switching
       // conversations still fires StopResponse.
