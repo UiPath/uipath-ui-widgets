@@ -1,5 +1,3 @@
-// Import icon glyphs only; the full font bundle adds ~914 KB of CJK fonts.
-@import "@uipath/apollo-react/core/fonts/apollo/apollo.css";
 @import "@uipath/apollo-wind/tailwind.css";
 @source "./**/*.{ts,tsx}";
 // Scan only transitively used Apollo Wind modules to minimize generated CSS.
