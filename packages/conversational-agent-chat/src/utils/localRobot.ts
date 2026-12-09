@@ -12,6 +12,7 @@
 
 import type { IRobotSDK } from "@uipath/robot/dist/iRobotSDK";
 import type { RobotProcess } from "@uipath/robot/dist/models";
+import { errorMessage } from "../utils";
 
 export const LOCAL_ROBOT_AVAILABLE_METADATA_KEY = "localRobotAvailable";
 export const LOCAL_ROBOT_UNAVAILABLE_REASON_METADATA_KEY =
@@ -54,12 +55,10 @@ type RobotModule = { UiPathRobot?: { init: () => IRobotSDK } };
 export type RobotLoader = () => Promise<{ init: () => IRobotSDK }>;
 
 /** Whether the agent has process tools that may run on the user's robot (set by the server on GET agent). */
-export function hasLocalRobotTools(agent: unknown): boolean {
-  return (
-    !!agent &&
-    typeof agent === "object" &&
-    (agent as Record<string, unknown>).hasLocalRobotTools === true
-  );
+export function hasLocalRobotTools(
+  agent: { hasLocalRobotTools?: boolean } | null | undefined,
+): boolean {
+  return agent?.hasLocalRobotTools === true;
 }
 
 /** Reads `metaData.localExecution` from a startToolCall, or undefined when the call isn't for the local robot. */
@@ -98,10 +97,6 @@ const loadRobotJs: RobotLoader = async () => {
   if (!robot) throw new Error("Robot.js didn't export UiPathRobot");
   return robot;
 };
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
 
 function isLocalhost(url: string): boolean {
   try {

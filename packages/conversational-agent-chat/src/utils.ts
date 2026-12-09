@@ -311,3 +311,6 @@ export const sortEvaluationSets = (
     }
     return 0;
   });
+
+export const errorMessage = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
