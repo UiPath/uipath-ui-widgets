@@ -21,5 +21,7 @@
     "DU_WC_BUG_REPORT_ONBOARDING_DRAG_HINT": "Faites glisser le bouton pour le déplacer n’importe où à l’écran.",
     "DU_WC_BUG_REPORT_ONBOARDING_GOT_IT": "J’ai compris !",
     "DU_WC_BUG_REPORT_ONBOARDING_TEXT": "Les signalements de cet affichage sont directement transmis à l’équipe d’ingénierie d’UiPath. Nous ne répondons pas individuellement aux signalements. Si nous pouvons résoudre ce problème, vous verrez la modification apportée dans une future version.",
-    "DU_WC_BUG_REPORT_ONBOARDING_TITLE": "Vous rencontrez un problème technique qui interfère avec votre travail ?"
+    "DU_WC_BUG_REPORT_ONBOARDING_TITLE": "Vous rencontrez un problème technique qui interfère avec votre travail ?",
+    "DU_WC_DRAFT_SAVE_FAILED": "Votre brouillon n’a pas pu être enregistré. Veuillez réessayer.",
+    "DU_WC_PROCESSED_DOCUMENT_INVALID": "Document traité non valide : {{reason}}"
 }

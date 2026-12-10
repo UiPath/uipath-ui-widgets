@@ -21,5 +21,7 @@
     "DU_WC_BUG_REPORT_ONBOARDING_DRAG_HINT": "Arrastre el botón para moverlo a cualquier parte de la pantalla.",
     "DU_WC_BUG_REPORT_ONBOARDING_GOT_IT": "Entiendo",
     "DU_WC_BUG_REPORT_ONBOARDING_TEXT": "Los informes de esta vista se derivan directamente al equipo de ingeniería de UiPath. No respondemos individualmente, pero si podemos solucionar el problema, verá el cambio en una compilación futura.",
-    "DU_WC_BUG_REPORT_ONBOARDING_TITLE": "¿Tiene un problema técnico que bloquea su progreso?"
+    "DU_WC_BUG_REPORT_ONBOARDING_TITLE": "¿Tiene un problema técnico que bloquea su progreso?",
+    "DU_WC_DRAFT_SAVE_FAILED": "No se pudo guardar el borrador. Pruebe de nuevo.",
+    "DU_WC_PROCESSED_DOCUMENT_INVALID": "Documento procesado no válido: {{reason}}"
 }

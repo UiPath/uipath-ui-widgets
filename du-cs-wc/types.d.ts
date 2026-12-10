@@ -84,6 +84,13 @@ export interface DocumentViewerOptions {
      * Also hides the interaction-type button, which only switches selection modes.
      */
     disableSelection?: boolean;
+    /**
+     * The name of the document, such as `invoice.pdf`. "Download document" saves the file under
+     * this name: folders and the characters a file system rejects are removed, and the extension of
+     * the file's type is added when the name does not end with it. @default 'document', with that
+     * extension
+     */
+    documentName?: string;
 }
 
 /**

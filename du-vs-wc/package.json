@@ -1,6 +1,6 @@
 {
     "name": "@uipath/du-validation-station-wc",
-    "version": "1.0.0-rc.8",
+    "version": "1.0.0",
     "description": "Validation Station as a web component for UiPath Document Understanding.",
     "keywords": [
         "uipath",

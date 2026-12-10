@@ -21,5 +21,7 @@
     "DU_WC_BUG_REPORT_ONBOARDING_DRAG_HINT": "Arraste o botão para movê-lo para qualquer lugar na tela.",
     "DU_WC_BUG_REPORT_ONBOARDING_GOT_IT": "Certo",
     "DU_WC_BUG_REPORT_ONBOARDING_TEXT": "Os relatórios dessa visualização são diretamente enviados para a equipe de engenharia da UiPath.\n Não respondemos individualmente, mas se a correção for possível, você verá a mudança em uma compilação futura.",
-    "DU_WC_BUG_REPORT_ONBOARDING_TITLE": "Problemas técnicos estão impedindo o seu progresso?"
+    "DU_WC_BUG_REPORT_ONBOARDING_TITLE": "Problemas técnicos estão impedindo o seu progresso?",
+    "DU_WC_DRAFT_SAVE_FAILED": "Não foi possível salvar seu rascunho. Tente novamente.",
+    "DU_WC_PROCESSED_DOCUMENT_INVALID": "Documento de processo inválido: {{reason}}"
 }

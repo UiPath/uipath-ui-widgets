@@ -21,5 +21,7 @@
     "DU_WC_BUG_REPORT_ONBOARDING_DRAG_HINT": "拖曳按鈕以將其移動至畫面上的任意位置。",
     "DU_WC_BUG_REPORT_ONBOARDING_GOT_IT": "知道了",
     "DU_WC_BUG_REPORT_ONBOARDING_TEXT": "此檢視中的報告直接提供給 UiPath 工程團隊。我們不會單獨回覆，但如果我們可以修正該問題，您將會在未來的組建中看到此變更。",
-    "DU_WC_BUG_REPORT_ONBOARDING_TITLE": "是否遇到阻礙您進度的技術問題？"
+    "DU_WC_BUG_REPORT_ONBOARDING_TITLE": "是否遇到阻礙您進度的技術問題？",
+    "DU_WC_DRAFT_SAVE_FAILED": "無法儲存您的草稿。請重試。",
+    "DU_WC_PROCESSED_DOCUMENT_INVALID": "已處理的文件無效：{{reason}}"
 }

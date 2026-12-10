@@ -7,6 +7,40 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-09
+
+First stable release. Element tags, inputs and events from
+`1.0.0-rc.8` are unchanged, and everything added is opt-in. A document
+supplied through `processedDocument` opens in compact mode again.
+
+### Added
+
+- `documentViewerOptions.documentName` is the name of the document, for
+  example `invoice.pdf`. "Download document" saves the file under this name.
+  Without it, the file is still `document.<ext>`. The viewer removes folders
+  and the characters a file system rejects, and adds the extension of the
+  file's type when the name does not end with it.
+- `FeatureCustomization.FieldListFilters` sets the field-list filters a
+  validator starts with (`HideConfirmed`, `HideEmpty`, `HideNoIssues`,
+  `SelectedFieldIds`). It takes precedence over the filters the user last
+  used; without it they start from those, as before.
+
+### Changed
+
+- A document supplied through `processedDocument` opens in the compact
+  display mode again, the mode of the defaults it runs on. `1.0.0-rc.6` had
+  switched it to modern.
+
+### Fixed
+
+- When pre-signed URLs are off in Orchestrator, the station reads and
+  writes document data through the storage URLs Orchestrator returns.
+  Those requests failed with a 500 error, because they did not name the
+  folder.
+- `FeatureCustomization.EnableFieldGroupTableView: false` turns the table
+  toggle on field groups off. Since `1.0.0-rc.8` turned it on by default,
+  `false` was ignored.
+
 ## [1.0.0-rc.8] - 2026-12-03
 
 Eighth release candidate for `1.0.0`. Element tags, inputs and events from

@@ -294,6 +294,7 @@ its `FeatureCustomization` member, typed `IFeatureCustomization`. A supplied
 | `EnablePredictionDiff` | When `true`, the prediction is the annotation baseline: predicted rows and values the result lacks are inserted as unconfirmed values, and where the prediction differs from a current value the element shows the predicted value with a button that takes it over, a corner marker on every value that departs from the prediction, and a warning on field groups, rows and tables containing one. Needs `predictedExtractionResult`. | compact | validation-station, fields-form, table-editor |
 | `EnableMarkReferenceAsMissing` | When `true`, adds a "Mark reference as missing" action to the value and table-cell action menus. It removes only the value's reference to the document and keeps the extracted value, as an edit that Revert and Discard undo. The action is enabled only on a value that has a reference, in a field whose taxonomy doesn't require one. When `false`, the action is removed even where the platform enables it. Omitted, the action appears only where the platform enables it. | both | validation-station, fields-form, table-editor |
 | `DistinguishUnconfirmedValues` | When `true`, the document viewer draws the words of a value that is not yet confirmed with a faint tint of the field color and an underline, and keeps the filled highlight for confirmed values, so the document shows what still needs review. Off, every extracted value is filled. | both | validation-station, document-viewer |
+| `FieldListFilters` | The state the field-list filters are in when a document opens: `{ HideConfirmed, HideEmpty, HideNoIssues, SelectedFieldIds }`. Each `Hide…` member set to `true` turns on the matching "Hide fields" filter: `HideConfirmed` hides confirmed fields, `HideEmpty` hides fields with no extracted value, `HideNoIssues` hides fields with no flagged issues. `SelectedFieldIds` pre-fills the "Show only specific fields" search: list the taxonomy field ids (the `FieldId` of each field) to show, and the list shows only those fields; ids that do not belong to the open document's type are ignored. A member left out, `false`, or an empty `SelectedFieldIds` leaves that filter off. When set, `FieldListFilters` replaces the filters the user last used, on every load and every document type; the user can still change them. Omitted, the filters start from what the user last used. A filter the host hides through `fieldFilterOptions` stays inactive. | compact, modern | validation-station, fields-form |
 
 <div align="right">
 
@@ -349,6 +350,12 @@ off unless the host sets it, and stays hidden for a text-only document.
 
 The top-level `hideReferencedFieldsPopover` hides the popover that lists the
 fields referencing a word.
+
+The top-level `documentName` is the name of the document, for example
+`invoice.pdf`. "Download document" saves the file under this name; without
+it the file is `document.<ext>`. The viewer removes folders and the
+characters a file system rejects, and adds the extension of the file's type
+when the name does not end with it.
 
 <div align="right">
 

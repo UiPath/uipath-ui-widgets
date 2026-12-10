@@ -21,5 +21,7 @@
     "DU_WC_BUG_REPORT_ONBOARDING_DRAG_HINT": "拖拽按钮可将其移动到屏幕上的任意位置。",
     "DU_WC_BUG_REPORT_ONBOARDING_GOT_IT": "知道了",
     "DU_WC_BUG_REPORT_ONBOARDING_TEXT": "此视图中的报告会直接发送给 UiPath 工程团队。我们不会逐一回复，但如果我们可以修复该问题，您将在未来的版本中看到更改。",
-    "DU_WC_BUG_REPORT_ONBOARDING_TITLE": "遇到阻碍您进度的技术问题吗？"
+    "DU_WC_BUG_REPORT_ONBOARDING_TITLE": "遇到阻碍您进度的技术问题吗？",
+    "DU_WC_DRAFT_SAVE_FAILED": "无法保存您的草稿。请重试。",
+    "DU_WC_PROCESSED_DOCUMENT_INVALID": "已处理的文档无效：{{reason}}"
 }

@@ -7,6 +7,34 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-09
+
+First stable release. Every input, event and option from `1.0.0-beta.3` is unchanged. A
+password-protected PDF now shows a password form; the other additions are opt-in.
+
+### Added
+
+- `options.documentName` is the name of the document, for example `invoice.pdf`. "Download
+  document" saves the file under this name. Without it, the file is still `document.<ext>`. The
+  viewer removes folders and the characters a file system rejects, and adds the extension of the
+  file's type when the name does not end with it.
+- Password-protected PDFs. `document` takes a `password` in `{ url, authToken, password }`, and
+  a new `{ data, password }` form for bytes or a `Blob`. With no password, or a wrong one, the
+  element shows a password form in place of the document and opens it with what the user types;
+  the form can show the typed password, and stays up while it is tried.
+  This does not fire `loadError`. Every form `document` took before is unchanged.
+- `clickableHighlights`, off by default. When set, `referenceClick` fires when the user clicks a
+  word of `highlightReference` or of one of the `passiveReferences` in the page view, with that
+  reference as the host assigned it. A drag is not a click. With `disableSelection` also set, the
+  click keeps `highlightReference`. The text view is not covered.
+- `referenceScale`, unset by default. When set, the boxes of `highlightReference`,
+  `passiveReferences` and `outlineReference` are on a grid of that many units across each page
+  and down it, so a host needs no page size. `referenceSelect` reports on the same grid, with the
+  scale as `PageWidth` and `PageHeight`.
+- CSS custom properties `--document-viewer-highlight-*` and `--document-viewer-passive-*`
+  set the color, outline width and fill of the two highlights in the page view. Unset, they keep
+  today's look.
+
 ## [1.0.0-beta.3] - 2026-12-03
 
 Third beta. Every input, event and option from `1.0.0-beta.2` is unchanged. This release only

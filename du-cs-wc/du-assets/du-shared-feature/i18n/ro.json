@@ -21,5 +21,7 @@
     "DU_WC_BUG_REPORT_ONBOARDING_DRAG_HINT": "Trageți butonul pentru a-l muta oriunde pe ecran.",
     "DU_WC_BUG_REPORT_ONBOARDING_GOT_IT": "Am înțeles",
     "DU_WC_BUG_REPORT_ONBOARDING_TEXT": "Rapoartele din această vizualizare ajung direct la echipa de inginerie UiPath. Nu răspundem individual, dar dacă putem remedia problema, veți vedea modificarea într-o versiune viitoare.",
-    "DU_WC_BUG_REPORT_ONBOARDING_TITLE": "Vă confruntați cu o problemă tehnică care vă blochează progresul?"
+    "DU_WC_BUG_REPORT_ONBOARDING_TITLE": "Vă confruntați cu o problemă tehnică care vă blochează progresul?",
+    "DU_WC_DRAFT_SAVE_FAILED": "Schița dvs. nu a putut fi salvată. Încercați din nou.",
+    "DU_WC_PROCESSED_DOCUMENT_INVALID": "Documentul procesat nu este valid: {{reason}}"
 }

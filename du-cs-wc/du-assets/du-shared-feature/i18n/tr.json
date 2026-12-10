@@ -21,5 +21,7 @@
     "DU_WC_BUG_REPORT_ONBOARDING_DRAG_HINT": "Ekranda herhangi bir yere taşımak için düğmeyi sürükleyin.",
     "DU_WC_BUG_REPORT_ONBOARDING_GOT_IT": "Anladım",
     "DU_WC_BUG_REPORT_ONBOARDING_TEXT": "Bu görünümdeki raporlar doğrudan UiPath mühendislik ekibine gönderilir. Tek tek yanıt vermeyiz, ancak düzeltebilirsek gelecekteki bir derlemede değişikliği görürsünüz.",
-    "DU_WC_BUG_REPORT_ONBOARDING_TITLE": "İlerlemenizi engelleyen teknik bir sorun mu yaşıyorsunuz?"
+    "DU_WC_BUG_REPORT_ONBOARDING_TITLE": "İlerlemenizi engelleyen teknik bir sorun mu yaşıyorsunuz?",
+    "DU_WC_DRAFT_SAVE_FAILED": "Taslağınız kaydedilemedi. Tekrar deneyin.",
+    "DU_WC_PROCESSED_DOCUMENT_INVALID": "Geçersiz işlenmiş belge: {{reason}}"
 }

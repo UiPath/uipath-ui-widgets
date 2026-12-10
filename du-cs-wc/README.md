@@ -455,6 +455,7 @@ optional; unset, the viewer is unchanged. Assign a new object to change it.
 | `floatingButtonsOptions.hidePageNavigation` | Hides the page navigator. The user can still scroll through the pages. |
 | `autoRotationThreshold` | Rotates a page automatically when more than this share of its sections, in (0, 1], is detected as rotated. Default `0.7`. |
 | `disableSelection` | Turns word and area selection off, and hides the "Selection mode" button. The reviewer can then no longer pick a group's reference from the document. |
+| `documentName` | The name of the document, such as `invoice.pdf`. "Download document" saves the file under this name. Folders and the characters a file system rejects are removed, and the extension of the file's type is added when the name does not end with it. Default `document.<ext>`. |
 
 With both menu entries removed, the menu button is hidden too.
 

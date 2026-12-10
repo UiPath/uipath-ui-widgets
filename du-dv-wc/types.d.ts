@@ -10,7 +10,9 @@
  * station behind it. It calls no service of its own, fetching only a `document` URL the host gives
  * it, and keeps no extraction or classification state: the host assigns the document as JS
  * properties, and links the viewer to its other elements through DU content references —
- * `highlightReference`, `passiveReferences` and `outlineReference` in, `referenceSelect` out.
+ * `highlightReference`, `passiveReferences` and `outlineReference` in, `referenceSelect` and
+ * `referenceClick` out. The host styles the page view's highlights through the
+ * `--document-viewer-*` CSS custom properties the README lists.
  */
 
 import type {
@@ -32,10 +34,22 @@ export interface DocumentViewerUrl {
      * for display and for "Download document".
      */
     authToken?: string;
+    /** The password that opens the document when it is a password-protected PDF. */
+    password?: string;
 }
 
-/** What `document` accepts: a URL, a URL with its token, a PDF's bytes, or a `Blob` (a PDF or an image). */
-export type DocumentViewerSource = string | DocumentViewerUrl | ArrayBuffer | Uint8Array | Blob;
+/** A PDF's bytes or a `Blob`, with the password that opens it when it is password-protected. */
+export interface DocumentViewerFile {
+    data: ArrayBuffer | Uint8Array | Blob;
+    /** The password that opens the document when it is a password-protected PDF. */
+    password?: string;
+}
+
+/**
+ * What `document` accepts: a URL, a URL with its token or password, a PDF's bytes, a `Blob` (a PDF
+ * or an image), or bytes or a `Blob` with a password.
+ */
+export type DocumentViewerSource = string | DocumentViewerUrl | ArrayBuffer | Uint8Array | Blob | DocumentViewerFile;
 
 // ─── Options ──────────────────────────────────────────────────────────────────
 
@@ -92,6 +106,13 @@ export interface DocumentViewerOptions {
      * selection modes.
      */
     disableSelection?: boolean;
+    /**
+     * The name of the document, such as `invoice.pdf`. "Download document" saves the file under
+     * this name: folders and the characters a file system rejects are removed, and the extension of
+     * the file's type is added when the name does not end with it. @default 'document', with that
+     * extension
+     */
+    documentName?: string;
 }
 
 // ─── Page navigation ──────────────────────────────────────────────────────────
@@ -145,6 +166,12 @@ export interface DocumentViewerSelection {
     reference: ResultsContentReference;
 }
 
+/** A click on a highlighted reference, as `referenceClick` emits it. */
+export interface DocumentViewerReferenceClick {
+    /** The `highlightReference`, or one of the `passiveReferences`, as the host assigned it. */
+    reference: ResultsContentReference;
+}
+
 // ─── Events ───────────────────────────────────────────────────────────────────
 
 /** Maps every custom-event name the element emits to the type carried in `CustomEvent.detail`. */
@@ -162,6 +189,12 @@ export interface IDocumentViewerWcEventMap {
     /** Fires when the user selects words, or clears the selection. */
     referenceSelect: DocumentViewerSelection;
     /**
+     * Fires while `clickableHighlights` is set, when the user clicks a word of `highlightReference`
+     * or of one of the `passiveReferences` in the page view. Where they overlap, `highlightReference`
+     * wins. A drag is not a click. The text view fires no `referenceClick`.
+     */
+    referenceClick: DocumentViewerReferenceClick;
+    /**
      * Fires when the user asks to move the viewer to the other side of the host's layout. The
      * element does not move itself; the host decides.
      */
@@ -175,7 +208,8 @@ export interface IDocumentViewerWcEventMap {
     /**
      * Fires when `document` could not be loaded for display: its download failed, or it is not a
      * file the viewer can read. Fires on every failed load, Retry included. The element shows the
-     * error with a Retry button itself. An image that cannot be decoded is not a load error: its
+     * error with a Retry button itself. A password-protected PDF is not a load error either: the
+     * element asks for its password. An image that cannot be decoded is not a load error: its
      * page shows an error of its own, as a PDF page that fails to render does.
      */
     loadError: DocumentViewerLoadError;
@@ -198,6 +232,23 @@ export interface IDocumentViewerWcElement extends HTMLElement {
     language: string;
     /** Which viewer controls show and how selection behaves. */
     options: DocumentViewerOptions | undefined;
+    /**
+     * Makes highlighted references clickable in the page view: a click on one fires
+     * `referenceClick`. With `options.disableSelection`, the click also keeps `highlightReference`
+     * instead of clearing it. The text view is not covered.
+     * Also settable as the `clickable-highlights` attribute. @default false
+     */
+    clickableHighlights: boolean;
+    /**
+     * The grid the boxes of every reference are measured on: this many units across each page and
+     * down it, whatever the page's size. With `1000`, a box of `[100, 250, 500, 20]` starts a tenth
+     * of the page from the top and a quarter from the left, and is half the page wide. Unset, boxes
+     * are in the page's own units: the `dom`'s, or PDF points when a PDF renders without a `dom`.
+     * It applies to `highlightReference`, `passiveReferences` and `outlineReference`, and to the
+     * reference a `referenceSelect` carries, whose `PageWidth` and `PageHeight` are then the scale.
+     * Also settable as the `reference-scale` attribute. Anything but a number above 0 leaves it unset.
+     */
+    referenceScale: number | undefined;
 
     // ── Content inputs ────────────────────────────────────────────────────────
 
@@ -209,9 +260,15 @@ export interface IDocumentViewerWcElement extends HTMLElement {
     /**
      * The original document. Enables the page view. One of:
      * - a URL: a data URL, a `blob:` URL, or an http(s) URL;
-     * - `{ url, authToken }`: a URL the viewer downloads with a bearer token;
+     * - a {@link DocumentViewerUrl}, `{ url, authToken?, password? }`: a URL the viewer downloads
+     *   with a bearer token, and the password of a password-protected PDF;
      * - a PDF's bytes, as an `ArrayBuffer` or a `Uint8Array` (the element keeps a copy);
-     * - a `Blob` or `File`: a PDF, or an image when its `type` starts with `image/`.
+     * - a `Blob` or `File`: a PDF, or an image when its `type` starts with `image/`;
+     * - a {@link DocumentViewerFile}, `{ data, password? }`: bytes or a `Blob`, with the password of
+     *   a password-protected PDF.
+     *
+     * A password-protected PDF with no password, or a wrong one, shows a password form in place of
+     * the document; the element opens it with what the user types. It does not fire `loadError`.
      *
      * A `blob:` or http(s) URL is downloaded once, in full, and read as the type its response names
      * (an image for `image/*`, a PDF otherwise), so a URL needs no file extension. Without `dom`,
@@ -300,6 +357,8 @@ export interface IDocumentViewerWcJsxProps {
     theme?: WcTheme;
     language?: string;
     options?: DocumentViewerOptions;
+    clickableHighlights?: boolean;
+    referenceScale?: number;
     dom?: DocumentEntity;
     document?: DocumentViewerSource;
     text?: string;

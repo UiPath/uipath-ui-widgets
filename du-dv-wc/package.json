@@ -1,6 +1,6 @@
 {
     "name": "@uipath/du-document-viewer-wc",
-    "version": "1.0.0-beta.3",
+    "version": "1.0.0",
     "description": "The UiPath Document Understanding document viewer as a web component.",
     "keywords": [
         "uipath",

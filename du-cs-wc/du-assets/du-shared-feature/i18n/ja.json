@@ -21,5 +21,7 @@
     "DU_WC_BUG_REPORT_ONBOARDING_DRAG_HINT": "ボタンをドラッグすると、画面上の任意の場所に移動できます。",
     "DU_WC_BUG_REPORT_ONBOARDING_GOT_IT": "OK",
     "DU_WC_BUG_REPORT_ONBOARDING_TEXT": "このビューからの報告は、UiPath エンジニアリング チームに直接送信されます。個別の回答はいたしかねますが、修正が可能な場合は、将来のビルドに変更が実装されます。",
-    "DU_WC_BUG_REPORT_ONBOARDING_TITLE": "進行を妨げる技術的な問題が発生していませんか?"
+    "DU_WC_BUG_REPORT_ONBOARDING_TITLE": "進行を妨げる技術的な問題が発生していませんか?",
+    "DU_WC_DRAFT_SAVE_FAILED": "下書きを保存できませんでした。もう一度お試しください。",
+    "DU_WC_PROCESSED_DOCUMENT_INVALID": "処理されたドキュメントが無効です: {{reason}}"
 }

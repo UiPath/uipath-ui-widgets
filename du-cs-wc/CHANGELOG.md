@@ -7,6 +7,26 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-09
+
+First stable release. Code written against `1.0.0-rc.4`
+keeps working, and everything added is opt-in.
+
+### Added
+
+- `documentViewerOptions.documentName` is the name of the document, for
+  example `invoice.pdf`. "Download document" saves the file under this name.
+  Without it, the file is still `document.<ext>`. The viewer removes folders
+  and the characters a file system rejects, and adds the extension of the
+  file's type when the name does not end with it.
+
+### Fixed
+
+- When pre-signed URLs are off in Orchestrator, the station reads and
+  writes document data through the storage URLs Orchestrator returns.
+  Those requests failed with a 500 error, because they did not name the
+  folder.
+
 ## [1.0.0-rc.4] - 2026-12-03
 
 Fourth release candidate for `1.0.0`. Code written against `1.0.0-rc.3`

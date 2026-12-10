@@ -169,6 +169,24 @@ export interface IFeatureCustomization {
     EnableMarkReferenceAsMissing?: boolean;
     /** Draws the words of a not-yet-confirmed value with a faint tint of the field color and an underline instead of the filled highlight; confirmed values keep the fill (both modes). */
     DistinguishUnconfirmedValues?: boolean;
+    /** The field-list filters a validator starts with, in place of the ones they last used; they can still change them (compact and modern modes). */
+    FieldListFilters?: IFieldListFiltersDTO | null;
+}
+
+/** The state the field-list filters are in when a document opens; a filter whose member is omitted is off. */
+export interface IFieldListFiltersDTO {
+    /** `true` turns on the "Hide fields: Confirmed" filter, which hides the confirmed fields. */
+    HideConfirmed?: boolean;
+    /** `true` turns on the "Hide fields: Not extracted" filter, which hides the fields with no extracted value. */
+    HideEmpty?: boolean;
+    /** `true` turns on the "Hide fields: With no flagged issues" filter, which hides the fields with no flagged issues. */
+    HideNoIssues?: boolean;
+    /**
+     * Pre-fills the "Show only specific fields" search: the taxonomy field ids (`FieldId`) to show,
+     * so the list shows only those fields. Ids that do not belong to the open document's type are
+     * ignored; empty, `null` or omitted shows every field.
+     */
+    SelectedFieldIds?: string[] | null;
 }
 
 export interface IHelpCustomizationDTO {
@@ -373,6 +391,13 @@ export interface DocumentViewerOptions {
      * in the document. Selecting words is unaffected.
      */
     hideReferencedFieldsPopover?: boolean;
+    /**
+     * The name of the document, such as `invoice.pdf`. "Download document" saves the file under
+     * this name: folders and the characters a file system rejects are removed, and the extension of
+     * the file's type is added when the name does not end with it. @default 'document', with that
+     * extension
+     */
+    documentName?: string;
 }
 
 // ─── Path-based inputs ────────────────────────────────────────────────────────
