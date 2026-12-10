@@ -5937,7 +5937,7 @@ describe("ConversationalAgentChat", () => {
 
       expect(mockChatService.setError).not.toHaveBeenCalled();
       expect(mockTrackTelemetry).toHaveBeenCalledWith(
-        "CAC.OpenConversation",
+        "CAC.FetchExchange",
         "CAC.Error",
         { conversationId: "conv-123", exchangeId: "ex-async", error: "boom" },
       );
@@ -6209,7 +6209,7 @@ describe("ConversationalAgentChat", () => {
 
         expect(ids()).toEqual(["m-b"]);
         expect(mockTrackTelemetry).toHaveBeenCalledWith(
-          "CAC.OpenConversation",
+          "CAC.FetchExchange",
           "CAC.Error",
           expect.objectContaining({ exchangeId: "ex-a" }),
         );
@@ -6233,7 +6233,7 @@ describe("ConversationalAgentChat", () => {
 
       expect(ids()).toEqual(["m-b"]);
       expect(mockTrackTelemetry).toHaveBeenCalledWith(
-        "CAC.OpenConversation",
+        "CAC.FetchExchange",
         "CAC.Error",
         { conversationId: "conv-123", exchangeId: "ex-a", error: "boom" },
       );
@@ -6256,7 +6256,7 @@ describe("ConversationalAgentChat", () => {
 
       expect(ids()).toEqual(["m-a"]);
       expect(mockTrackTelemetry).toHaveBeenCalledWith(
-        "CAC.OpenConversation",
+        "CAC.FetchExchange",
         "CAC.Error",
         { conversationId: "conv-123", exchangeId: "ex-b", error: "boom" },
       );

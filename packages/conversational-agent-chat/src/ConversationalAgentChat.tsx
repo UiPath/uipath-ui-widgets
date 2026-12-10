@@ -1156,7 +1156,7 @@ export const ConversationalAgentChat = ({
           void fetchAndApplyTrace(traceId);
         }
       } catch (err) {
-        trackTelemetry(TelemetryEvent.OpenConversation, TelemetryStatus.Error, {
+        trackTelemetry(TelemetryEvent.FetchExchange, TelemetryStatus.Error, {
           conversationId,
           exchangeId,
           error: err instanceof Error ? err.message : String(err),

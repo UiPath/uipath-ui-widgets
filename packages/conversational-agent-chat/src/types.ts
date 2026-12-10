@@ -231,6 +231,7 @@ export enum TelemetryEvent {
   NewChat = "CAC.NewChat",
   SendMessage = "CAC.SendMessage",
   OpenConversation = "CAC.OpenConversation",
+  FetchExchange = "CAC.FetchExchange",
   FileAttached = "CAC.FileAttached",
   Feedback = "CAC.Feedback",
   LoadAgents = "CAC.LoadAgents",
