@@ -35,6 +35,7 @@ ConversationalAgentChat
 2. **Exchange Flow** - Each message triggers `startExchange()` with handlers attached via `setupExchangeHandlers()`.
 3. **Chunk Streaming** - Text chunks are sent to the UI immediately with `stream: true`, final complete response with `stream: false, done: true`.
 4. **Tool Calls** - Displayed using `MessageWidget.ApolloAgentsToolCall` with input parameters, status, and results.
+5. **Exchanges Started Elsewhere** - Fetched and merged when they end.
 
 ## Conversation Management
 
@@ -86,6 +87,7 @@ All user actions flow through `AutopilotChatService` events:
 | `CAC.SendMessage`      | Message sent or error    |
 | `CAC.NewChat`          | New chat started         |
 | `CAC.OpenConversation` | Past conversation opened |
+| `CAC.FetchExchange`    | Exchange fetch failed    |
 | `CAC.FileAttached`     | Files uploaded           |
 | `CAC.Feedback`         | Feedback submitted       |
 

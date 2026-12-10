@@ -151,6 +151,8 @@ const {
   mockUpdateById,
   mockDownloadCitationSource,
   mockExchangesGetAll,
+  mockExchangesGetById,
+  exchangesConstructorArgs,
   mockConversationGetById,
   mockConversationsGetAll,
   mockUploadAttachment,
@@ -163,6 +165,8 @@ const {
   mockUpdateById: vi.fn(),
   mockDownloadCitationSource: vi.fn(),
   mockExchangesGetAll: vi.fn(),
+  mockExchangesGetById: vi.fn(),
+  exchangesConstructorArgs: [] as any[][],
   mockConversationGetById: vi.fn(),
   mockConversationsGetAll: vi.fn(),
   mockUploadAttachment: vi.fn(),
@@ -302,6 +306,7 @@ vi.mock("@uipath/uipath-typescript/conversational-agent", () => {
               conversationEndHandler = handler;
               return () => {};
             }),
+            onExchangeStart: vi.fn(() => () => {}),
             sendSessionEnd: vi.fn(() => {
               sessionLog.push(`end:${conversationId}`);
             }),
@@ -332,6 +337,12 @@ vi.mock("@uipath/uipath-typescript/conversational-agent", () => {
           return sessionHelper;
         }),
       };
+    },
+    Exchanges: class {
+      constructor(...args: any[]) {
+        exchangesConstructorArgs.push(args);
+      }
+      getById = mockExchangesGetById;
     },
     SortOrder: { Descending: "descending", Ascending: "ascending" },
     ConversationEndReason: {
@@ -416,6 +427,8 @@ describe("ConversationalAgentChat", () => {
       id,
       exchanges: { getAll: mockExchangesGetAll },
     }));
+    mockExchangesGetById.mockReset();
+    exchangesConstructorArgs.length = 0;
     mockConversationsGetAll.mockResolvedValue({
       items: [
         {
@@ -5479,6 +5492,846 @@ describe("ConversationalAgentChat", () => {
 
         expect(sessionLog).toEqual([]);
       });
+    });
+  });
+
+  describe("exchanges started elsewhere", () => {
+    const deferred = <T,>() => {
+      let resolve!: (value: T) => void;
+      let reject!: (reason: unknown) => void;
+      const promise = new Promise<T>((res, rej) => {
+        resolve = res;
+        reject = rej;
+      });
+      return { promise, resolve, reject };
+    };
+    const handler = (event: string) =>
+      mockChatService.on.mock.calls.findLast(
+        (call: any) => call[0] === event,
+      )?.[1] as any;
+    const flush = () => act(async () => {});
+    const ids = () => mockChatService.getConversation().map((m: any) => m.id);
+    const message = (messageId: string, role = "assistant", extra = {}) => ({
+      messageId,
+      role,
+      createdTime: "2024-01-02T10:00:00Z",
+      contentParts: [],
+      ...extra,
+    });
+    const serverExchange = (exchangeId: string, messages: any[]) => ({
+      exchangeId,
+      createdTime: "2024-01-02T10:00:00Z",
+      messages,
+    });
+    const asyncExchange = (exchangeId = "ex-async", messageId = "m-async") =>
+      serverExchange(exchangeId, [message(messageId)]);
+    // Only what the widget may touch on a non-own exchange: calling any
+    // message/content handler would throw.
+    const otherExchange = (exchangeId: string) => ({
+      exchangeId,
+      onExchangeEnd: vi.fn(() => () => {}),
+    });
+    const startOther = (
+      exchangeId: string,
+      sessionHelper = lastSessionHelper,
+    ) => {
+      const exchange = otherExchange(exchangeId);
+      act(() => sessionHelper.onExchangeStart.mock.calls.at(-1)[0](exchange));
+      return exchange;
+    };
+    const endOther = async (exchange: any) => {
+      await act(async () => {
+        for (const [onEnd] of exchange.onExchangeEnd.mock.calls) onEnd({});
+      });
+      await flush();
+    };
+    const waitForSession = (conversationId: string) =>
+      waitFor(
+        () => {
+          expect(sessionLog.at(-1)).toBe(`start:${conversationId}`);
+          expect(lastSessionHelper?.onExchangeStart).toHaveBeenCalled();
+          expect(handler("request")).toBeTruthy();
+        },
+        { timeout: 3000 },
+      );
+    const setup = async () => {
+      const view = render(<ConversationalAgentChat {...defaultProps} />);
+      await waitForSession("conv-123");
+      return view;
+    };
+    const openConversation = async (id: string) => {
+      await act(async () => handler("openConversation")(id));
+      await waitForSession(id);
+    };
+
+    it("appends an async message once its exchange ends, without loading calls (T1)", async () => {
+      await setup();
+      mockExchangesGetById.mockResolvedValue(asyncExchange());
+      mockChatService.setShowLoading.mockClear();
+      mockChatService.setWaiting.mockClear();
+      mockChatService.sendOutputStreamEvent.mockClear();
+
+      const exchange = startOther("ex-async");
+      expect(mockExchangesGetById).not.toHaveBeenCalled();
+      await endOther(exchange);
+
+      expect(mockExchangesGetById).toHaveBeenCalledTimes(1);
+      expect(mockExchangesGetById).toHaveBeenCalledWith(
+        "conv-123",
+        "ex-async",
+        { messageSort: "ascending" },
+      );
+      expect(exchangesConstructorArgs.at(-1)).toEqual([
+        defaultProps.sdk,
+        { surfaceName: undefined, surfaceVersion: undefined },
+      ]);
+      expect(ids()).toEqual(["m-async"]);
+      expect(mockChatService.getConversation()[0].meta).toEqual({
+        exchangeId: "ex-async",
+      });
+      expect(mockChatService.setShowLoading).not.toHaveBeenCalled();
+      expect(mockChatService.setWaiting).not.toHaveBeenCalled();
+      expect(mockChatService.sendOutputStreamEvent).not.toHaveBeenCalled();
+    });
+
+    it("appends after an opened conversation's history (T1 variant, 3b)", async () => {
+      await setup();
+      await openConversation("conv-1");
+      mockExchangesGetById.mockResolvedValue(asyncExchange());
+
+      await endOther(startOther("ex-async"));
+
+      expect(ids()).toEqual(["msg-1", "msg-2", "m-async"]);
+    });
+
+    it("appends a queued message after this tab's finished exchange (T1 variant, 8)", async () => {
+      await setup();
+      mockChatService.getConversation().push({ id: "req-1", role: "user" });
+      await act(async () =>
+        handler("request")({ id: "req-1", content: "Hi", attachments: [] }),
+      );
+      mockChatService.getConversation().push({ id: "own-reply" });
+      act(() => lastExchange.onExchangeEnd.mock.calls[0][0]());
+      mockExchangesGetById.mockResolvedValue(asyncExchange());
+
+      await endOther(startOther("ex-async"));
+
+      expect(ids()).toEqual(["req-1", "own-reply", "m-async"]);
+    });
+
+    it("keeps loaded items and adds nothing already on screen (T2)", async () => {
+      await setup();
+      await openConversation("conv-1");
+      const before = [...mockChatService.getConversation()];
+
+      mockExchangesGetById.mockResolvedValue(asyncExchange());
+      await endOther(startOther("ex-async"));
+      const after = mockChatService.getConversation();
+      expect(after[0]).toBe(before[0]);
+      expect(after[1]).toBe(before[1]);
+
+      mockChatService.setConversation.mockClear();
+      // Same data as the history page, so nothing changes.
+      mockExchangesGetById.mockResolvedValue(
+        serverExchange("exc-1", [
+          message("msg-1", "user", { createdTime: "2024-01-01T10:00:00Z" }),
+          message("msg-2", "assistant", {
+            createdTime: "2024-01-01T10:00:01Z",
+          }),
+        ]),
+      );
+      await endOther(startOther("exc-1"));
+      expect(mockExchangesGetById).toHaveBeenCalledTimes(2);
+      expect(mockChatService.setConversation).not.toHaveBeenCalled();
+    });
+
+    it("fetches once for a repeated start or end (T3)", async () => {
+      await setup();
+      mockExchangesGetById.mockResolvedValue(asyncExchange());
+
+      const first = startOther("ex-async");
+      const second = startOther("ex-async");
+      await endOther(first);
+      await endOther(first);
+      await endOther(second);
+
+      expect(second.onExchangeEnd).not.toHaveBeenCalled();
+      expect(mockExchangesGetById).toHaveBeenCalledTimes(1);
+      expect(ids()).toEqual(["m-async"]);
+    });
+
+    it("handles a session that joins mid-exchange and sees only its end (T3 variant, 6)", async () => {
+      await setup();
+      mockExchangesGetById.mockResolvedValue(asyncExchange());
+
+      // The SDK fires start for the first event of an unknown exchange, even an end.
+      const exchange = otherExchange("ex-async");
+      await act(async () => {
+        lastSessionHelper.onExchangeStart.mock.calls.at(-1)[0](exchange);
+        exchange.onExchangeEnd.mock.calls[0][0]({});
+      });
+      await flush();
+
+      expect(ids()).toEqual(["m-async"]);
+    });
+
+    it("inserts before this tab's in-flight request and keeps streaming its reply (T4)", async () => {
+      await setup();
+      // Apollo adds the request bubble before calling the handler.
+      mockChatService.getConversation().push({ id: "req-1", role: "user" });
+      await act(async () =>
+        handler("request")({ id: "req-1", content: "Hi", attachments: [] }),
+      );
+      let onChunk: any = null;
+      act(() =>
+        messageStartHandler(
+          createMockMessage({
+            messageId: "own-reply",
+            onContentPartStart: vi.fn((h: any) =>
+              h({
+                startEvent: { mimeType: "text/plain" },
+                onChunk: vi.fn((c: any) => {
+                  onChunk = c;
+                }),
+                onContentPartEnd: vi.fn(),
+              }),
+            ),
+          }),
+        ),
+      );
+      act(() => onChunk({ data: "Hel" }));
+      expect(ids()).toEqual(["req-1", "own-reply"]);
+
+      mockExchangesGetById.mockResolvedValue(asyncExchange());
+      await endOther(startOther("ex-async"));
+      expect(ids()).toEqual(["m-async", "req-1", "own-reply"]);
+
+      act(() => onChunk({ data: "lo" }));
+      expect(ids()).toEqual(["m-async", "req-1", "own-reply"]);
+      expect(mockChatService.getConversation().at(-1).contentPartChunk).toEqual(
+        { text: "lo", index: 0 },
+      );
+    });
+
+    it("appends at the end when the last user message got no reply and nothing is sending (T4b)", async () => {
+      await setup();
+      mockChatService.setConversation([{ id: "u-last", role: "user" }]);
+      mockExchangesGetById.mockResolvedValue(asyncExchange());
+
+      await endOther(startOther("ex-async"));
+
+      expect(ids()).toEqual(["u-last", "m-async"]);
+    });
+
+    describe("drops a fetch that resolves after leaving the conversation (T5)", () => {
+      const leaveWhileFetching = async (leave: () => Promise<void>) => {
+        const view = await setup();
+        await openConversation("conv-1");
+        const pending = deferred<any>();
+        mockExchangesGetById.mockReturnValue(pending.promise);
+        await endOther(startOther("ex-async"));
+        await leave.call(view);
+        mockChatService.setConversation.mockClear();
+        await act(async () => pending.resolve(asyncExchange()));
+        await flush();
+        expect(ids()).not.toContain("m-async");
+        return view;
+      };
+
+      it("on switching to another conversation", async () => {
+        await leaveWhileFetching(() => openConversation("conv-2"));
+        expect(mockChatService.setConversation).not.toHaveBeenCalled();
+      });
+
+      it("on New Chat", async () => {
+        await leaveWhileFetching(async () => {
+          await act(async () => handler("newChat")());
+        });
+        expect(mockChatService.setConversation).not.toHaveBeenCalled();
+      });
+
+      it("on reopening the same conversation", async () => {
+        await leaveWhileFetching(() => openConversation("conv-1"));
+        expect(mockChatService.setConversation).not.toHaveBeenCalled();
+      });
+
+      it("on unmount", async () => {
+        let unmount: () => void = () => {};
+        await leaveWhileFetching(async function (this: any) {
+          unmount = this.unmount;
+          unmount();
+        });
+        expect(mockChatService.setConversation).not.toHaveBeenCalled();
+      });
+    });
+
+    describe("while a conversation's history is loading (T6/T7)", () => {
+      const endDuringHistoryLoad = async () => {
+        await setup();
+        const history = deferred<any>();
+        mockExchangesGetAll.mockReturnValueOnce(history.promise);
+        let opening: Promise<void> = Promise.resolve();
+        await act(async () => {
+          opening = handler("openConversation")("conv-1");
+        });
+        await waitForSession("conv-1");
+        mockExchangesGetById.mockResolvedValue(asyncExchange());
+        await endOther(startOther("ex-async"));
+        // Nothing is shown until the history settles.
+        expect(ids()).not.toContain("m-async");
+        return { history, opening };
+      };
+
+      it("shows one copy when the history already has the message (T6)", async () => {
+        const { history, opening } = await endDuringHistoryLoad();
+        await act(async () => {
+          history.resolve({
+            items: [
+              serverExchange("exc-1", [
+                message("msg-1", "user"),
+                message("msg-2"),
+              ]),
+              asyncExchange(),
+            ],
+            nextCursor: undefined,
+            hasNextPage: false,
+          });
+          await opening;
+        });
+        await flush();
+
+        expect(ids()).toEqual(["msg-1", "msg-2", "m-async"]);
+      });
+
+      it("appends after a history snapshot that predates the message (T6)", async () => {
+        const { history, opening } = await endDuringHistoryLoad();
+        await act(async () => {
+          history.resolve({
+            items: [
+              serverExchange("exc-1", [
+                message("msg-1", "user"),
+                message("msg-2"),
+              ]),
+            ],
+            nextCursor: undefined,
+            hasNextPage: false,
+          });
+          await opening;
+        });
+        await flush();
+
+        expect(ids()).toEqual(["msg-1", "msg-2", "m-async"]);
+      });
+
+      it("skips the message when the history fails to load (T7)", async () => {
+        const { history, opening } = await endDuringHistoryLoad();
+        mockChatService.setConversation.mockClear();
+        await act(async () => {
+          history.reject(new Error("history down"));
+          await opening;
+        });
+        await flush();
+
+        expect(mockChatService.setConversation).not.toHaveBeenCalled();
+        expect(ids()).not.toContain("m-async");
+      });
+    });
+
+    it("shows another tab's full reply with its tool calls and fetches the trace in FullTrace (T8)", async () => {
+      mockGetById.mockResolvedValue({
+        id: 12345,
+        releaseKey: "11111111-2222-3333-4444-555555555555",
+        name: "Test Agent",
+        folderId: 100,
+        appearance: { displayMode: "FullTrace" },
+        conversations: {
+          create: vi.fn().mockResolvedValue({
+            id: "conv-123",
+            label: "",
+            lastActivityTime: "2024-01-03T10:00:00Z",
+            traceId: "trace-1",
+          }),
+        },
+      });
+      mockTracesGetById.mockReset().mockResolvedValue([]);
+      await setup();
+      mockTracesGetById.mockClear();
+      mockExchangesGetById.mockResolvedValue(
+        serverExchange("ex-other", [
+          message("u-other", "user"),
+          message("a-other", "assistant", {
+            toolCalls: [
+              {
+                toolCallId: "tool-x",
+                name: "search",
+                input: { query: "q" },
+                createdTime: "2024-01-02T10:00:01Z",
+              },
+            ],
+          }),
+        ]),
+      );
+
+      await endOther(startOther("ex-other"));
+
+      expect(ids()).toEqual(["u-other", "a-other", "tool-x"]);
+      expect(mockChatService.getConversation()[0].role).toBe("user");
+      expect(mockChatService.getConversation()[2].meta).toMatchObject({
+        toolName: "search",
+        displayMode: "FullTrace",
+        exchangeId: "ex-other",
+      });
+      await waitFor(() =>
+        expect(mockTracesGetById).toHaveBeenCalledWith("trace-1"),
+      );
+    });
+
+    it("still appends when the conversation ends right after, and shows the banner (T9)", async () => {
+      await setup();
+      const pending = deferred<any>();
+      mockExchangesGetById.mockReturnValue(pending.promise);
+      await endOther(startOther("ex-async"));
+
+      act(() => conversationEndHandler({ reason: "completed" }));
+      await act(async () => pending.resolve(asyncExchange()));
+      await flush();
+
+      expect(ids()).toEqual(["m-async"]);
+      expect(mockChatService.setError).toHaveBeenCalledWith(
+        "This conversation has ended. Start a new chat to talk to your agent.",
+        "warn",
+      );
+    });
+
+    it("drops the old session's exchanges after a session restart (T10)", async () => {
+      await setup();
+      const oldSession = lastSessionHelper;
+      const exchange = startOther("ex-async", oldSession);
+      act(() =>
+        oldSession.onErrorStart.mock.calls[0][0]({ message: "start failed" }),
+      );
+      // The send waits for the restarted session, which starts on the next render.
+      const sending = handler("request")({ content: "Retry", attachments: [] });
+      await flush();
+      await act(async () => {
+        await sending;
+      });
+      await waitFor(() => expect(lastSessionHelper).not.toBe(oldSession));
+      expect(lastSessionHelper.onExchangeStart).toHaveBeenCalled();
+      mockChatService.setConversation.mockClear();
+      mockExchangesGetById.mockResolvedValue(asyncExchange());
+
+      await endOther(exchange);
+
+      expect(mockChatService.setConversation).not.toHaveBeenCalled();
+      expect(ids()).not.toContain("m-async");
+    });
+
+    it("tracks a failed fetch without a banner (T11)", async () => {
+      await setup();
+      mockChatService.setError.mockClear();
+      mockExchangesGetById.mockRejectedValue(new Error("boom"));
+
+      await endOther(startOther("ex-async"));
+
+      expect(mockChatService.setError).not.toHaveBeenCalled();
+      expect(mockTrackTelemetry).toHaveBeenCalledWith(
+        "CAC.FetchExchange",
+        "CAC.Error",
+        { conversationId: "conv-123", exchangeId: "ex-async", error: "boom" },
+      );
+      expect(mockExchangesGetById).toHaveBeenCalledTimes(1);
+    });
+
+    describe("this tab's in-flight request", () => {
+      const sendRequest = async (id: string) => {
+        mockChatService.getConversation().push({ id, role: "user" });
+        await act(async () =>
+          handler("request")({ id, content: "Hi", attachments: [] }),
+        );
+      };
+      const endAsync = async () => {
+        mockExchangesGetById.mockResolvedValue(asyncExchange());
+        await endOther(startOther("ex-async"));
+      };
+
+      it("keeps its place for a send that waited on the conversation create", async () => {
+        const created = deferred<any>();
+        mockGetById.mockResolvedValue({
+          id: defaultProps.agentId,
+          releaseKey: "11111111-2222-3333-4444-555555555555",
+          name: "Test Agent",
+          folderId: defaultProps.folderId,
+          appearance: {},
+          conversations: { create: vi.fn(() => created.promise) },
+        });
+        render(<ConversationalAgentChat {...defaultProps} />);
+        await waitFor(() => expect(handler("request")).toBeTruthy(), {
+          timeout: 3000,
+        });
+        mockChatService.getConversation().push({ id: "req-1", role: "user" });
+        const sending = handler("request")({
+          id: "req-1",
+          content: "Hi",
+          attachments: [],
+        });
+        await act(async () =>
+          created.resolve({
+            id: "conv-new",
+            label: "",
+            lastActivityTime: "2024-01-03T10:00:00Z",
+          }),
+        );
+        await act(async () => {
+          await sending;
+        });
+        await waitForSession("conv-new");
+
+        await endAsync();
+
+        expect(ids()).toEqual(["m-async", "req-1"]);
+      });
+
+      it("drops it on Stop", async () => {
+        await setup();
+        await sendRequest("req-1");
+        act(() => handler("stopResponse")());
+
+        await endAsync();
+
+        expect(ids()).toEqual(["req-1", "m-async"]);
+      });
+
+      it("drops it when the send fails", async () => {
+        await setup();
+        mockMessageBuilder.sendContentPart.mockRejectedValueOnce(
+          new Error("send failed"),
+        );
+        await sendRequest("req-1");
+
+        await endAsync();
+
+        expect(ids()).toEqual(["req-1", "m-async"]);
+      });
+
+      it("drops it on New Chat", async () => {
+        await setup();
+        await sendRequest("req-1");
+        await act(async () => handler("newChat")());
+        await waitForSession("conv-123");
+
+        await endAsync();
+
+        expect(ids()).toEqual(["req-1", "m-async"]);
+      });
+
+      it("keeps it when a stopped earlier exchange ends late", async () => {
+        await setup();
+        await sendRequest("req-1");
+        const stopped = lastExchange;
+        act(() => handler("stopResponse")());
+        await sendRequest("req-2");
+        act(() => stopped.onExchangeEnd.mock.calls[0][0]());
+
+        await endAsync();
+
+        expect(ids()).toEqual(["req-1", "m-async", "req-2"]);
+      });
+
+      it("still clears it when the next turn ends after a stopped exchange ended late", async () => {
+        await setup();
+        await sendRequest("req-1");
+        const stopped = lastExchange;
+        act(() => handler("stopResponse")());
+        await sendRequest("req-2");
+        const current = lastExchange;
+        act(() => stopped.onExchangeEnd.mock.calls[0][0]());
+        act(() => current.onExchangeEnd.mock.calls[0][0]());
+
+        await endAsync();
+
+        expect(ids()).toEqual(["req-1", "req-2", "m-async"]);
+      });
+    });
+
+    it("replaces a partially saved message from the history with the finished one", async () => {
+      const text = (data: string) => [{ mimeType: "text/plain", data }];
+      await setup();
+      mockExchangesGetAll.mockResolvedValueOnce({
+        items: [
+          serverExchange("exc-1", [message("msg-1", "user"), message("msg-2")]),
+          serverExchange("ex-async", [
+            message("m-async", "assistant", { contentParts: text("Hel") }),
+          ]),
+        ],
+        nextCursor: undefined,
+        hasNextPage: false,
+      });
+      await openConversation("conv-1");
+      const before = [...mockChatService.getConversation()];
+      expect(before[2].toCopy).toBe("Hel");
+
+      mockExchangesGetById.mockResolvedValue(
+        serverExchange("ex-async", [
+          message("m-async", "assistant", { contentParts: text("Hello") }),
+        ]),
+      );
+      await endOther(startOther("ex-async"));
+
+      const after = mockChatService.getConversation();
+      expect(ids()).toEqual(["msg-1", "msg-2", "m-async"]);
+      expect(after[0]).toBe(before[0]);
+      expect(after[1]).toBe(before[1]);
+      expect(after[2].toCopy).toBe("Hello");
+    });
+
+    it("in FullTrace, re-applies the trace to a replaced tool call", async () => {
+      mockGetById.mockResolvedValue({
+        id: 12345,
+        releaseKey: "11111111-2222-3333-4444-555555555555",
+        name: "Test Agent",
+        folderId: 100,
+        appearance: { displayMode: "FullTrace" },
+        conversations: {
+          create: vi.fn().mockResolvedValue({
+            id: "conv-123",
+            label: "",
+            lastActivityTime: "2024-01-03T10:00:00Z",
+          }),
+        },
+      });
+      mockConversationsGetAll.mockResolvedValue({
+        items: [
+          {
+            id: "conv-1",
+            label: "First Chat",
+            lastActivityTime: "2024-01-01T10:00:00Z",
+            traceId: "trace-1",
+          },
+        ],
+        nextCursor: undefined,
+        hasNextPage: false,
+      });
+      mockTracesGetById.mockReset().mockResolvedValue([
+        {
+          id: "conv-tool-span",
+          parentId: "agent-message-span",
+          name: "Tool call",
+          spanType: "conversationToolCall",
+          startTime: "2026-01-01T00:00:01.000Z",
+          endTime: null,
+          status: "Ok",
+          attributes: { toolCallId: "tool-x", toolName: "search", input: {} },
+        },
+        {
+          id: "runtime-tool-span",
+          parentId: "agent-run-span",
+          name: "Tool call - search",
+          spanType: "toolCall",
+          startTime: "2026-01-01T00:00:02.000Z",
+          endTime: null,
+          status: "Ok",
+          attributes: { callId: "tool-x" },
+        },
+      ]);
+      const withTool = serverExchange("ex-other", [
+        message("a-other", "assistant", {
+          toolCalls: [
+            {
+              toolCallId: "tool-x",
+              name: "search",
+              input: {},
+              createdTime: "2024-01-02T10:00:01Z",
+            },
+          ],
+        }),
+      ]);
+      await setup();
+      mockExchangesGetAll.mockResolvedValueOnce({
+        items: [withTool],
+        nextCursor: undefined,
+        hasNextPage: false,
+      });
+      await openConversation("conv-1");
+      const toolItem = () =>
+        mockChatService.getConversation().find((m: any) => m.id === "tool-x");
+      await waitFor(() => expect(toolItem().meta.span).toBeTruthy());
+
+      mockExchangesGetById.mockResolvedValue(withTool);
+      await endOther(startOther("ex-other"));
+
+      await waitFor(() => expect(toolItem().meta.span).toBeTruthy());
+      expect(ids()).toEqual(["a-other", "tool-x"]);
+    });
+
+    it("shows exchanges in the order they ended when their fetches finish out of order", async () => {
+      await setup();
+      const first = deferred<any>();
+      mockExchangesGetById.mockImplementation(
+        (_conversationId: string, exchangeId: string) =>
+          exchangeId === "ex-a"
+            ? first.promise
+            : Promise.resolve(asyncExchange("ex-b", "m-b")),
+      );
+
+      const a = startOther("ex-a");
+      const b = startOther("ex-b");
+      await endOther(a);
+      await endOther(b);
+      // Both fetches run at once; only the merges wait their turn.
+      expect(mockExchangesGetById).toHaveBeenCalledTimes(2);
+      expect(ids()).toEqual([]);
+      await act(async () => first.resolve(asyncExchange("ex-a", "m-a")));
+      await flush();
+
+      expect(ids()).toEqual(["m-a", "m-b"]);
+    });
+
+    it("times out a fetch that never returns, and later exchanges still show", async () => {
+      await setup();
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        mockExchangesGetById.mockImplementation(
+          (_conversationId: string, exchangeId: string) =>
+            exchangeId === "ex-a"
+              ? new Promise(() => {})
+              : Promise.resolve(asyncExchange("ex-b", "m-b")),
+        );
+        await endOther(startOther("ex-a"));
+        await endOther(startOther("ex-b"));
+        expect(ids()).toEqual([]);
+
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(30_000);
+        });
+        await flush();
+
+        expect(ids()).toEqual(["m-b"]);
+        expect(mockTrackTelemetry).toHaveBeenCalledWith(
+          "CAC.FetchExchange",
+          "CAC.Error",
+          expect.objectContaining({ exchangeId: "ex-a" }),
+        );
+        expect(mockChatService.setError).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("keeps merging after a failed fetch", async () => {
+      await setup();
+      mockExchangesGetById.mockImplementation(
+        (_conversationId: string, exchangeId: string) =>
+          exchangeId === "ex-a"
+            ? Promise.reject(new Error("boom"))
+            : Promise.resolve(asyncExchange("ex-b", "m-b")),
+      );
+
+      await endOther(startOther("ex-a"));
+      await endOther(startOther("ex-b"));
+
+      expect(ids()).toEqual(["m-b"]);
+      expect(mockTrackTelemetry).toHaveBeenCalledWith(
+        "CAC.FetchExchange",
+        "CAC.Error",
+        { conversationId: "conv-123", exchangeId: "ex-a", error: "boom" },
+      );
+    });
+
+    it("reports a later fetch that fails while an earlier merge waits", async () => {
+      await setup();
+      const first = deferred<any>();
+      mockExchangesGetById.mockImplementation(
+        (_conversationId: string, exchangeId: string) =>
+          exchangeId === "ex-a"
+            ? first.promise
+            : Promise.reject(new Error("boom")),
+      );
+
+      await endOther(startOther("ex-a"));
+      await endOther(startOther("ex-b"));
+      await act(async () => first.resolve(asyncExchange("ex-a", "m-a")));
+      await flush();
+
+      expect(ids()).toEqual(["m-a"]);
+      expect(mockTrackTelemetry).toHaveBeenCalledWith(
+        "CAC.FetchExchange",
+        "CAC.Error",
+        { conversationId: "conv-123", exchangeId: "ex-b", error: "boom" },
+      );
+    });
+
+    it("drops a fetch that resolves after leaving, before the session is torn down", async () => {
+      await setup();
+      const pending = deferred<any>();
+      mockExchangesGetById.mockReturnValue(pending.promise);
+      await endOther(startOther("ex-async"));
+
+      // Outside act: the conversation is left (ref updated) but React hasn't
+      // run the session effect's cleanup yet when the fetch resolves.
+      handler("newChat")();
+      pending.resolve(asyncExchange());
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+
+      expect(ids()).not.toContain("m-async");
+      await flush();
+      expect(ids()).not.toContain("m-async");
+    });
+
+    it("shows exchanges in the next conversation after a history load failed", async () => {
+      await setup();
+      mockExchangesGetAll.mockRejectedValueOnce(new Error("history down"));
+      await openConversation("conv-1");
+      await act(async () => handler("newChat")());
+      await waitForSession("conv-123");
+      mockExchangesGetById.mockResolvedValue(asyncExchange());
+
+      await endOther(startOther("ex-async"));
+
+      expect(ids()).toContain("m-async");
+    });
+
+    it("fetches with the same user and surface options as the agent service", async () => {
+      render(
+        <ConversationalAgentChat
+          {...defaultProps}
+          externalUserId="u1"
+          surfaceName="teams_agent_chat"
+          surfaceVersion="2.0.1"
+        />,
+      );
+      await waitForSession("conv-123");
+      mockExchangesGetById.mockResolvedValue(asyncExchange());
+
+      await endOther(startOther("ex-async"));
+
+      expect(exchangesConstructorArgs.at(-1)).toEqual([
+        defaultProps.sdk,
+        {
+          externalUserId: "u1",
+          surfaceName: "teams_agent_chat",
+          surfaceVersion: "2.0.1",
+        },
+      ]);
+      expect(ids()).toEqual(["m-async"]);
+    });
+
+    it("ignores this tab's own exchange (T12)", async () => {
+      await setup();
+      await act(async () =>
+        handler("request")({ id: "req-1", content: "Hi", attachments: [] }),
+      );
+      const own = lastExchange;
+      own.exchangeId = "ex-own";
+
+      act(() => lastSessionHelper.onExchangeStart.mock.calls.at(-1)[0](own));
+      await act(async () => {
+        for (const [onEnd] of own.onExchangeEnd.mock.calls) onEnd({});
+      });
+      await flush();
+
+      expect(own.onExchangeEnd).toHaveBeenCalledTimes(1);
+      expect(mockExchangesGetById).not.toHaveBeenCalled();
     });
   });
 });
