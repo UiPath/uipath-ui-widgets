@@ -107,76 +107,9 @@ const meta = {
     docs: {
       description: {
         component: `
-A React chat widget for interacting with UiPath Conversational AI agents.
+A React chat widget for UiPath conversational agents.
 
-## Features
-
-- Real-time streaming responses
-- File attachment support with drag and drop
-- Tool call visualization
-- Conversation history management
-- Start new conversations or continue existing ones
-- Built on Apollo React chat components
-
-## Installation
-
-\`\`\`bash
-npm install @uipath/ui-widgets-conversational-agent-chat
-\`\`\`
-
-## Usage
-
-> **Note:** Add either \`light\` or \`dark\` class to your HTML \`<body>\` element to enable proper theming.
-
-\`\`\`tsx
-import { ConversationalAgentChat } from '@uipath/ui-widgets-conversational-agent-chat';
-import "@uipath/ui-widgets-conversational-agent-chat/ConversationalAgentChat.css";
-import { UiPath } from '@uipath/uipath-typescript/core';
-
-function App() {
-  const sdk = new UiPath({
-    baseUrl: 'https://cloud.uipath.com',
-    orgName: 'your-org',
-    tenantName: 'your-tenant',
-    secret: 'your-secret'
-  });
-
-  await sdk.initialize();
-
-  return (
-    <ConversationalAgentChat
-      sdk={sdk}
-      agentId={123}
-      folderId={456}
-      locale="en"
-      theme="light"
-      readOnly={false}
-      overrideLabels={{
-        title: "My Agent",
-        footerDisclaimer: "Custom disclaimer",
-        inputPlaceholder: "Ask me anything...",
-      }}
-      firstRunExperience={{
-        title: "Welcome!",
-        description: "How can I help you today?",
-        suggestions: [
-          { label: "Get started", prompt: "Help me get started" },
-        ],
-      }}
-      disabledFeatures={{ attachments: true }}
-      existingConversationId="optional-conversation-id"
-    />
-  );
-}
-\`\`\`
-
-## Requirements
-
-- React 19.2.0+
-- React DOM 19.2.0+
-- @uipath/uipath-typescript
-- @uipath/apollo-react
-- @uipath/apollo-wind`,
+For installation, peer dependencies and usage, see the [Conversational Agent Chat docs](https://uipath.github.io/uipath-typescript/react-widgets/conversational-agent-chat/).`,
       },
     },
   },

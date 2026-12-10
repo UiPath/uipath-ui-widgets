@@ -106,58 +106,9 @@ const meta = {
     docs: {
       description: {
         component: `
-A React widget that lists conversational agents available on a given UiPath SDK and mounts \`ConversationalAgentChat\` for the selected agent.
+Lists the conversational agents an SDK can reach and opens \`ConversationalAgentChat\` for the one the user picks.
 
-## Features
-
-- Lists all agents accessible to the provided SDK (across folders)
-- Click an agent to open a chat with it
-- Back button returns to the agent list
-- Refetches and resets selection when the SDK prop changes
-
-## Installation
-
-\`\`\`bash
-npm install @uipath/ui-widgets-conversational-agent-chat
-\`\`\`
-
-## Usage
-
-> **Note:** Add either \`light\` or \`dark\` class to your HTML \`<body>\` element to enable proper theming.
-
-\`\`\`tsx
-import { ConversationalAgentPickerChat } from '@uipath/ui-widgets-conversational-agent-chat';
-import "@uipath/ui-widgets-conversational-agent-chat/ConversationalAgentChat.css";
-import { UiPath } from '@uipath/uipath-typescript/core';
-
-function App() {
-  const sdk = new UiPath({
-    baseUrl: 'https://cloud.uipath.com',
-    orgName: 'your-org',
-    tenantName: 'your-tenant',
-    secret: 'your-secret'
-  });
-
-  await sdk.initialize();
-
-  return (
-    <ConversationalAgentPickerChat
-      sdk={sdk}
-      locale="en"
-      theme="light"
-      onAgentSelected={(agent) => console.log("picked", agent)}
-    />
-  );
-}
-\`\`\`
-
-## Requirements
-
-- React 19.2.0+
-- React DOM 19.2.0+
-- @uipath/uipath-typescript
-- @uipath/apollo-react
-- @uipath/apollo-wind`,
+For installation and usage, see the [Conversational Agent Chat docs](https://uipath.github.io/uipath-typescript/react-widgets/conversational-agent-chat/#agent-picker-chat).`,
       },
     },
   },
