@@ -61,8 +61,8 @@
     "vitest": "^4.0.18"
   },
   "dependencies": {
-    "@uipath/du-document-viewer-wc": "1.0.0-beta.3",
-    "@uipath/du-utils": "1.0.0-rc.6",
+    "@uipath/du-document-viewer-wc": "1.0.0",
+    "@uipath/du-utils": "1.0.0",
     "fflate": "^0.8.2"
   }
 }

@@ -637,7 +637,7 @@ What it does need is the package copied into `public/`, which Vite serves verbat
     "prebuild": "npm run stage-du-wc"
   },
   "devDependencies": {
-    "@uipath/du-validation-station-wc": "1.0.0-rc.8"
+    "@uipath/du-validation-station-wc": "1.0.0"
   }
 }
 ```
@@ -671,13 +671,25 @@ so `includeFonts: true` against one of those links the Apollo fonts too.
 - **CSP.** Serving from your own origin needs no more than `script-src 'self'`. A separate origin must be added to `script-src` and `style-src`, and note that the loader offers no Subresource Integrity hook — self-hosting avoids that exposure entirely.
 - **Version skew.** The URL decides which web component version actually runs, and it is not checked against the installed `@uipath/du-validation-station-wc`. Keep the hosted copy in step with the version this package's types are built against.
 
-## Web component 1.0.0-rc.8
+## Web component 1.0.0
 
-The widgets now render `@uipath/du-validation-station-wc` `1.0.0-rc.8`. Keep the
-hosted copy in step (see _Version skew_ above). rc.8 keeps rc.7's tags, inputs
-and events, but turns two compact-mode features on by default. rc.7 renamed four
-subcomponents and changed one message; read **From rc.7** if you are upgrading
-from an earlier version.
+The widgets now render `@uipath/du-validation-station-wc` `1.0.0`, the first
+stable release. Keep the hosted copy in step (see _Version skew_ above). 1.0.0
+keeps rc.8's tags, inputs and events. rc.8 turned two compact-mode features on
+by default, and rc.7 renamed four subcomponents and changed one message; read
+**From rc.8** and **From rc.7** if you are upgrading from an earlier version.
+
+From 1.0.0:
+
+- **A Flow `processedDocument` opens in the compact display mode again.**
+  rc.6 had switched it to modern. Set `DisplayMode: 'modern'` in
+  `customizationInfo` to keep the modern mode.
+- **`documentViewerOptions.documentName`** names the file "Download document"
+  saves, for example `invoice.pdf`. Without it, the file is still
+  `document.<ext>`.
+- **`FeatureCustomization.FieldListFilters`** in `customizationInfo` sets the
+  field-list filters a validator starts with (`HideConfirmed`, `HideEmpty`,
+  `HideNoIssues`, `SelectedFieldIds`), over the filters the user last used.
 
 From rc.8:
 
