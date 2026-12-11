@@ -50,6 +50,11 @@ import type {
   ToolCallConfirmationValue,
 } from "@uipath/uipath-typescript/conversational-agent";
 import { Traces } from "@uipath/uipath-typescript/traces";
+
+// CAS already returns hasLocalRobotTools on the agent GET response. The field has been added to the
+// TS SDK's RawAgentGetByIdResponse but isn't published yet.
+// TODO: Remove this extension and use AgentGetByIdResponse directly once the SDK publishes.
+type AgentRelease = AgentGetByIdResponse & { hasLocalRobotTools?: boolean };
 import type { SpanGetResponse } from "@uipath/uipath-typescript/traces";
 import {
   useCallback,
@@ -94,6 +99,7 @@ import {
   getConversationHistoryDisplayItems,
   getFirstRunExperience,
   isFlowAgent,
+  errorMessage,
   mapCitationSource,
   mapExchangesToChatMessages,
   normalizeInput,
@@ -103,6 +109,12 @@ import { getToolCallTraces, mergeToolCallTraceMeta } from "./utils/spanTree";
 import { trackTelemetry } from "./utils/telemetryUtils";
 import { getI18n } from "./i18n";
 import { resolveAgent as fetchAgentRelease } from "./utils/resolveAgent";
+import {
+  hasLocalRobotTools,
+  localExecutionFallbackEvent,
+  LocalRobotHandler,
+  readLocalExecutionRequest,
+} from "./utils/localRobot";
 import FilePreviewer from "./components/FilePreviewer";
 
 // The widget's own i18next instance — never the shared default one, which a
@@ -257,7 +269,9 @@ export const ConversationalAgentChat = ({
   const allowedAttachmentsRef = useRef(allowedAttachments);
   const firstRunExperienceRef = useRef(firstRunExperience);
   const initialConversationConsumed = useRef(false);
-  const resolvedAgent = useRef<AgentGetByIdResponse | null>(null);
+  const resolvedAgent = useRef<AgentRelease | null>(null);
+  // Set only for agents with process tools that may run on the user's robot (UiPath Assistant).
+  const localRobotRef = useRef<LocalRobotHandler | null>(null);
   const folderIdRef = useRef<number | undefined>(folderId);
   // Read through a ref so a new object from the host doesn't re-run everything
   // that depends on it.
@@ -687,12 +701,26 @@ export const ConversationalAgentChat = ({
           };
 
           message.onToolCallStart((toolCall: ToolCallStream) => {
-            const startEvent = toolCall.startEvent;
+            // The SDK reports a tool call it no longer tracks (e.g. an event arriving after this client ended
+            // it) without a start event, and `startEvent` throws. There is no card for it to update.
+            let startEvent: ToolCallStream["startEvent"];
+            try {
+              startEvent = toolCall.startEvent;
+            } catch {
+              console.warn(
+                `Ignoring tool call ${toolCall.toolCallId} without a start event`,
+              );
+              return;
+            }
             const startTimeIso = new Date().toISOString();
             const toolInput = startEvent.input
               ? normalizeInput(startEvent.input)
               : {};
             const { isClientSideTool, outputSchema } = startEvent;
+            // A process tool the server sent to the user's robot, instead of a tool the user answers in a form.
+            const localExecution = isClientSideTool
+              ? readLocalExecutionRequest(startEvent.metaData)
+              : undefined;
 
             pendingToolCalls.set(toolCall.toolCallId, {
               toolName: startEvent.toolName,
@@ -742,9 +770,79 @@ export const ConversationalAgentChat = ({
               );
             });
 
+            // Runs the process on the user's robot and replies with its result. When it can't start it there,
+            // asks the server to run it instead: the card keeps spinning until the server's result ends it.
+            // Capture the handler now (at tool call start) — not when the callback fires — so an agent
+            // switch can't route a late tool call event from the old exchange to the new agent's handler.
+            const localRobotForToolCall = localExecution
+              ? localRobotRef.current
+              : null;
+            const runOnLocalRobot = async (
+              request: NonNullable<typeof localExecution>,
+              input: Record<string, unknown>,
+            ) => {
+              const { toolCallId } = toolCall;
+              const localRobot = localRobotForToolCall;
+              console.info(
+                `[local-robot] Running ${startEvent.toolName} (tool call ${toolCallId}) on the local robot`,
+                request,
+              );
+              const result = localRobot
+                ? await localRobot.run(request, input)
+                : ({ kind: "fallback", reason: "robot-unavailable" } as const);
+              console.info(
+                `[local-robot] ${startEvent.toolName} (tool call ${toolCallId}): ${result.kind}`,
+                result,
+              );
+              try {
+                switch (result.kind) {
+                  case "fallback":
+                    toolCall.sendMetaEvent(
+                      localExecutionFallbackEvent(result.reason),
+                    );
+                    break;
+                  case "cancelled":
+                    completeToolCallSpinner(null, false, true);
+                    toolCall.sendToolCallEnd({ cancelled: true });
+                    break;
+                  case "failed":
+                    completeToolCallSpinner(result.error, true);
+                    toolCall.sendToolCallEnd({
+                      output: result.error,
+                      isError: true,
+                    });
+                    break;
+                  case "completed":
+                    completeToolCallSpinner(result.output, false);
+                    toolCall.sendToolCallEnd({
+                      output: (result.output ?? null) as JSONValue,
+                      isError: false,
+                    });
+                    break;
+                }
+              } catch (error) {
+                // The tool call or exchange already ended, e.g. the user pressed Stop.
+                console.warn(
+                  `[local-robot] Couldn't send the result for tool call ${toolCallId}`,
+                  error,
+                );
+              }
+            };
+
             // Handle client-side tool execution
-            toolCall.onExecutingToolCall(() => {
+            let localRobotStarted = false;
+            toolCall.onExecutingToolCall((event) => {
               if (!isClientSideTool) return;
+
+              if (localExecution) {
+                if (localRobotStarted) return;
+                localRobotStarted = true;
+                void runOnLocalRobot(
+                  localExecution,
+                  normalizeInput(event?.input ?? startEvent.input ?? {}),
+                );
+                return;
+              }
 
               const clientSideWidgetId = `client-side-tool-${toolCall.toolCallId}`;
 
@@ -856,7 +954,7 @@ export const ConversationalAgentChat = ({
   );
 
   const resolveAgent = useCallback(async (): Promise<
-    AgentGetByIdResponse | undefined
+    AgentRelease | undefined
   > => {
     // Only the init run that started this lookup may cache the result.
     const run = initRun.current;
@@ -1010,7 +1108,7 @@ export const ConversationalAgentChat = ({
 
   // Whether load and New Chat create the conversation right away.
   const shouldCreateUpfront = useCallback(
-    (agent: AgentGetByIdResponse | null | undefined, requiredInputs: boolean) =>
+    (agent: AgentRelease | null | undefined, requiredInputs: boolean) =>
       !!agent && !requiredInputs && !readOnly && !isDebugMode,
     [isDebugMode, readOnly],
   );
@@ -1341,7 +1439,7 @@ export const ConversationalAgentChat = ({
         );
       } catch (err) {
         toast.error(t("error_rename_conversation"), {
-          description: err instanceof Error ? err.message : String(err),
+          description: errorMessage(err),
           toasterId,
         });
       }
@@ -1373,7 +1471,17 @@ export const ConversationalAgentChat = ({
           setSessionAttempt((n) => n + 1);
         }
         const sessionHelper = await sessionReady.current.promise;
-        const exchange = sessionHelper.startExchange();
+        // Send localRobotAvailable optimistically when the agent has eligible tools. The actual Robot.js
+        // consent prompt fires lazily on the first run(), not here, so the exchange doesn't block on it.
+        // exchangeMetadata() also resets the cancellation flag from a previous Stop.
+        // TODO: Once the TS SDK adds `localRobotAvailable` to `ExchangeStartEvent`, pass it as a
+        // top-level field on `startExchange()` instead of in metadata.
+        const localRobot = localRobotRef.current;
+        const exchange = localRobot
+          ? sessionHelper.startExchange({
+              metadata: localRobot.exchangeMetadata(),
+            })
+          : sessionHelper.startExchange();
         chatService?.setWaiting(true);
         chatService?.setShowLoading(true);
         activeExchange.current = exchange;
@@ -1402,11 +1510,10 @@ export const ConversationalAgentChat = ({
       } catch (err) {
         // The user left the conversation this send was waiting on.
         if (err instanceof ConversationReplacedError) return;
-        const errorMessage = err instanceof Error ? err.message : String(err);
         trackTelemetry(TelemetryEvent.SendMessage, TelemetryStatus.Error, {
-          error: errorMessage,
+          error: errorMessage(err),
         });
-        chatService?.setError(t("error_send_message", { errorMessage }));
+        chatService?.setError(t("error_send_message", { errorMessage: errorMessage(err) }));
       }
     },
     [
@@ -1596,12 +1703,11 @@ export const ConversationalAgentChat = ({
           },
         );
       } catch (err) {
-        const errorMessage = err instanceof Error ? err.message : String(err);
         trackTelemetry(TelemetryEvent.OpenConversation, TelemetryStatus.Error, {
           conversationId: id,
-          error: errorMessage,
+          error: errorMessage(err),
         });
-        chatService.setError(t("error_open_conversation", { errorMessage }));
+        chatService.setError(t("error_open_conversation", { errorMessage: errorMessage(err) }));
       }
     },
     [
@@ -1639,10 +1745,9 @@ export const ConversationalAgentChat = ({
       applyTraceSpans(traceSpansRef.current);
     } catch (err) {
       chatService.prependOlderMessages([], true);
-      const errorMessage = err instanceof Error ? err.message : String(err);
       trackTelemetry(TelemetryEvent.OpenConversation, TelemetryStatus.Error, {
         conversationId,
-        error: errorMessage,
+        error: errorMessage(err),
       });
     }
   }, [applyTraceSpans, chatService, fetchExchanges]);
@@ -1654,6 +1759,8 @@ export const ConversationalAgentChat = ({
     resetConversation();
     initialConversationConsumed.current = false;
     resolvedAgent.current = null;
+    localRobotRef.current?.dispose();
+    localRobotRef.current = null;
     setChatService(undefined);
     setShowInputPage(false);
     setError(null);
@@ -1673,6 +1780,11 @@ export const ConversationalAgentChat = ({
         (agentRelease?.appearance as { displayMode?: string } | undefined)
           ?.displayMode ?? "InputsAndOutputs";
       isFlowAgentRef.current = isFlowAgent(agentRelease);
+      // Create the handler so exchanges send localRobotAvailable, but don't load Robot.js yet — the consent
+      // prompt only fires when a local robot tool is actually invoked (lazy init in run()).
+      if (hasLocalRobotTools(agentRelease)) {
+        localRobotRef.current = new LocalRobotHandler();
+      }
       const agentName = agentRelease?.name ?? "";
 
       // In debug mode the agent (and its derived schema) may not be resolvable,
@@ -1984,6 +2096,8 @@ export const ConversationalAgentChat = ({
   const onStopResponse = useCallback(() => {
     if (!chatService) return;
     stopTracePolling(true);
+    // Otherwise local jobs keep running on the user's machine after the response stops.
+    void localRobotRef.current?.stopAll();
     if (activeExchange.current) {
       // Flows own their exchange; a client exchange end strands them. Switching
       // conversations still fires StopResponse.
@@ -2118,6 +2232,8 @@ export const ConversationalAgentChat = ({
       initRun.current += 1;
       initializedFor.current = null;
       pendingCreate.current = null;
+      localRobotRef.current?.dispose();
+      localRobotRef.current = null;
       if (tracePollIntervalRef.current) {
         clearInterval(tracePollIntervalRef.current);
         tracePollIntervalRef.current = null;

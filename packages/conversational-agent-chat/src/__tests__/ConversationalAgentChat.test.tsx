@@ -177,6 +177,12 @@ const { mockTracesGetById } = vi.hoisted(() => ({
   mockTracesGetById: vi.fn(),
 }));
 
+// Robot.js, loaded only for agents with local robot tools. Tests set `init` to return a fake robot.
+const { mockRobotInit } = vi.hoisted(() => ({ mockRobotInit: vi.fn() }));
+vi.mock("@uipath/robot", () => ({
+  UiPathRobot: { init: () => mockRobotInit() },
+}));
+
 vi.mock("@uipath/uipath-typescript/traces", () => ({
   Traces: class {
     getById = mockTracesGetById;
@@ -2754,6 +2760,242 @@ describe("ConversationalAgentChat", () => {
       expect(mockChatService.sendOutputStreamEvent).toHaveBeenCalledWith({
         turnComplete: true,
       });
+    });
+  });
+
+  describe("local robot", () => {
+    const RELEASE_KEY = "AAAA-1111";
+
+    /** A Robot.js process whose jobs the test completes or fails. */
+    const fakeProcess = (id = RELEASE_KEY.toLowerCase()) => {
+      const jobs: {
+        resolve: (v: unknown) => void;
+        reject: (e: unknown) => void;
+      }[] = [];
+      return {
+        id,
+        name: "Save Note",
+        jobs,
+        start: vi.fn(() => {
+          let resolve!: (v: unknown) => void;
+          let reject!: (e: unknown) => void;
+          const promise = new Promise((res, rej) => {
+            resolve = res;
+            reject = rej;
+          });
+          jobs.push({ resolve, reject });
+          return Object.assign(promise, { onStatus: vi.fn() });
+        }),
+      };
+    };
+
+    const fakeRobot = (getProcesses: () => Promise<unknown[]>) => {
+      const handlers = new Map<string, () => void>();
+      return {
+        handlers,
+        on: vi.fn((event: string, handler: () => void) => {
+          handlers.set(event, handler);
+        }),
+        getProcesses: vi.fn(getProcesses),
+        stopProcess: vi.fn().mockResolvedValue(undefined),
+      };
+    };
+
+    const withLocalRobotTools = async () => {
+      const agent = await mockGetById();
+      mockGetById.mockResolvedValue({ ...agent, hasLocalRobotTools: true });
+    };
+
+    const sendMessage = async () => {
+      await waitFor(
+        () =>
+          expect(mockChatService.on).toHaveBeenCalledWith(
+            "request",
+            expect.any(Function),
+          ),
+        { timeout: 3000 },
+      );
+      const onSendMessage = mockChatService.on.mock.calls.find(
+        (call: any) => call[0] === "request",
+      )?.[1];
+      await onSendMessage?.({ content: "Save a note", attachments: [] });
+    };
+
+    const localToolCall = (overrides: Record<string, any> = {}) => {
+      let executingHandler: any;
+      let endHandler: any;
+      const toolCall = {
+        toolCallId: "tool-local-1",
+        startEvent: {
+          toolName: "Save_Note",
+          input: { note: "hi" },
+          isClientSideTool: true,
+          metaData: {
+            localExecution: {
+              releaseKey: RELEASE_KEY,
+              processName: "Save Note",
+            },
+          },
+        },
+        sendToolCallEnd: vi.fn(),
+        sendMetaEvent: vi.fn(),
+        onToolCallEnd: vi.fn((handler: any) => {
+          endHandler = handler;
+        }),
+        onExecutingToolCall: vi.fn((handler: any) => {
+          executingHandler = handler;
+        }),
+        ...overrides,
+      };
+      messageStartHandler?.(
+        createMockMessage({
+          onToolCallStart: vi.fn((handler: any) => handler(toolCall)),
+        }),
+      );
+      return {
+        toolCall,
+        execute: (event: any = {}) => executingHandler?.(event),
+        end: (event: any) => endHandler?.(event),
+      };
+    };
+
+    const toolCallCards = (toolCallId: string) =>
+      mockChatService.sendResponse.mock.calls
+        .map(([msg]: any) => msg)
+        .filter(
+          (msg: any) =>
+            msg.id === toolCallId && msg.widget === "apollo-agents-tool-call",
+        );
+
+    it("doesn't load Robot.js or add exchange metadata for other agents", async () => {
+      render(<ConversationalAgentChat {...defaultProps} />);
+      await sendMessage();
+
+      expect(lastSessionHelper.startExchange).toHaveBeenCalledWith();
+      expect(mockRobotInit).not.toHaveBeenCalled();
+    });
+
+    it("sends localRobotAvailable optimistically when the agent has eligible tools", async () => {
+      await withLocalRobotTools();
+      render(<ConversationalAgentChat {...defaultProps} />);
+      await sendMessage();
+
+      expect(lastSessionHelper.startExchange).toHaveBeenCalledWith({
+        metadata: { localRobotAvailable: true },
+      });
+      // Robot.js is NOT loaded yet — consent only fires on first tool use
+      expect(mockRobotInit).not.toHaveBeenCalled();
+    });
+
+    it("runs a local tool call on the robot instead of showing the form, and returns its output", async () => {
+      await withLocalRobotTools();
+      const process = fakeProcess();
+      mockRobotInit.mockReturnValue(fakeRobot(async () => [process]));
+      render(<ConversationalAgentChat {...defaultProps} />);
+      await sendMessage();
+
+      const { toolCall, execute } = localToolCall();
+      execute({ input: { note: "edited" } });
+      await waitFor(() => expect(process.jobs).toHaveLength(1));
+      process.jobs[0].resolve({ saved: true });
+
+      await waitFor(() =>
+        expect(toolCall.sendToolCallEnd).toHaveBeenCalledWith({
+          output: { saved: true },
+          isError: false,
+        }),
+      );
+      expect(process.start).toHaveBeenCalledWith({ note: "edited" });
+      expect(toolCallCards("tool-local-1").at(-1).meta).toMatchObject({
+        output: { saved: true },
+        isError: false,
+      });
+      expect(
+        mockChatService.sendResponse.mock.calls.some(
+          ([msg]: any) => msg.widget === "apollo-cas-client-side-tool-input",
+        ),
+      ).toBe(false);
+    });
+
+    it("asks the server to run it when the process isn't on the robot, and keeps the card open for its result", async () => {
+      await withLocalRobotTools();
+      mockRobotInit.mockReturnValue(
+        fakeRobot(async () => [fakeProcess("other-key")]),
+      );
+      render(<ConversationalAgentChat {...defaultProps} />);
+      await sendMessage();
+
+      const { toolCall, execute, end } = localToolCall();
+      execute();
+
+      await waitFor(() =>
+        expect(toolCall.sendMetaEvent).toHaveBeenCalledWith({
+          localExecution: { fallback: true, reason: "process-not-visible" },
+        }),
+      );
+      expect(toolCall.sendToolCallEnd).not.toHaveBeenCalled();
+      expect(
+        toolCallCards("tool-local-1").some((msg: any) => "output" in msg.meta),
+      ).toBe(false);
+
+      // The server's result completes the card.
+      end({ output: { saved: true }, isError: false });
+      expect(toolCallCards("tool-local-1").at(-1).meta).toMatchObject({
+        output: { saved: true },
+      });
+    });
+
+    it("stops local jobs when the user stops the response", async () => {
+      await withLocalRobotTools();
+      const process = fakeProcess();
+      const robot = fakeRobot(async () => [process]);
+      mockRobotInit.mockReturnValue(robot);
+      render(<ConversationalAgentChat {...defaultProps} />);
+      await sendMessage();
+
+      const { toolCall, execute } = localToolCall();
+      execute();
+      await waitFor(() => expect(process.jobs).toHaveLength(1));
+
+      const onStopResponse = mockChatService.on.mock.calls.find(
+        (call: any) => call[0] === "stopResponse",
+      )?.[1];
+      onStopResponse?.();
+      expect(robot.stopProcess).toHaveBeenCalledWith(process);
+      process.jobs[0].reject(new Error("stopped"));
+
+      await waitFor(() =>
+        expect(toolCall.sendToolCallEnd).toHaveBeenCalledWith({
+          cancelled: true,
+        }),
+      );
+    });
+
+    it("ignores a tool call the SDK reports without a start event", async () => {
+      render(<ConversationalAgentChat {...defaultProps} />);
+      await sendMessage();
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      mockChatService.sendResponse.mockClear();
+
+      const toolCall = {
+        toolCallId: "tool-orphan",
+        get startEvent(): never {
+          throw new Error("Tool call tool-orphan has no start event");
+        },
+        onToolCallEnd: vi.fn(),
+        onExecutingToolCall: vi.fn(),
+      };
+      expect(() =>
+        messageStartHandler?.(
+          createMockMessage({
+            onToolCallStart: vi.fn((handler: any) => handler(toolCall)),
+          }),
+        ),
+      ).not.toThrow();
+
+      expect(toolCall.onToolCallEnd).not.toHaveBeenCalled();
+      expect(mockChatService.sendResponse).not.toHaveBeenCalled();
+      warn.mockRestore();
     });
   });
 
