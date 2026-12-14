@@ -82,6 +82,16 @@ describe("postcss-scope-selectors", () => {
       expect(run(run(css))).toBe(css);
     });
 
+    it("scopes at zero specificity when the root is wrapped in :where()", () => {
+      const where = `:where(${ROOT})`;
+      const runWhere = (css: string): string =>
+        postcss([scopeSelectors(where)]).process(css, { from: undefined }).css;
+      expect(runWhere("*{margin:0}")).toBe(`${where} *{margin:0}`);
+      expect(runWhere(":root{--a:1}")).toBe(`${where}{--a:1}`);
+      // The widget's own root rule is left as authored.
+      expect(runWhere(`${ROOT}{display:flex}`)).toBe(`${ROOT}{display:flex}`);
+    });
+
     it("leaves nesting selectors to resolve against their scoped parent", () => {
       const out = run(".card{color:red;[data-slot=x] &{color:blue}}");
       expect(out).toContain(`${ROOT} .card`);

@@ -161,7 +161,7 @@ vi.mock("ag-grid-react", () => ({
       </div>
     );
   },
-  themeQuartz: {},
+  themeQuartz: { withParams: () => ({}) },
 }));
 
 describe("DataTable Integration Tests", () => {
