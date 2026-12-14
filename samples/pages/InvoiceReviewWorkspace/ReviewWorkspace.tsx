@@ -15,6 +15,7 @@ import type { TaskGetResponse } from "@uipath/uipath-typescript/tasks";
 import { useMemo, useState } from "react";
 import CenteredMessage from "./CenteredMessage";
 import Panel from "./Panel";
+import { useTheme } from "../../theme";
 
 interface ReviewWorkspaceProps {
   sdk: UiPath;
@@ -44,6 +45,7 @@ function ReviewWorkspace({
   onSaveAsDraft,
   onReportException,
 }: ReviewWorkspaceProps) {
+  const { theme } = useTheme();
   // The widgets read the bucket folder off `ContentValidationData`. The
   // activity that produces the payload sets FolderId or FolderKey; these sample
   // tasks were created without one, so we fall back to the task's own folder.
@@ -69,7 +71,7 @@ function ReviewWorkspace({
     artifacts,
     documentId,
     instanceId,
-    theme: "light" as const,
+    theme,
     language: ValidationStationLanguage.English,
     // Not persistent: these panels live in a static grid and are never
     // re-parented, so they don't need the portal-survival path. Leaving it on

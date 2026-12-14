@@ -21,6 +21,7 @@ import CenteredText from "./CenteredText";
 import PageHeader from "../PageHeader";
 import TaskQueueRail from "./TaskQueueRail";
 import { useDocumentValidationTasks } from "./useDocumentValidationTasks";
+import { useTheme } from "../../theme";
 
 interface ValidationStationPrefetchedPageProps {
   uipathSdk: UiPath;
@@ -37,6 +38,7 @@ interface ValidationStationPrefetchedPageProps {
 function ValidationStationPrefetchedPage({
   uipathSdk,
 }: ValidationStationPrefetchedPageProps) {
+  const { theme } = useTheme();
   const {
     taskList,
     tasksLoading,
@@ -220,6 +222,7 @@ function ValidationStationPrefetchedPage({
         </Typography>
         <Box sx={{ flex: 1, minHeight: 0, overflow: "hidden" }}>
           <ValidationStation
+            theme={theme}
             artifacts={current.artifacts}
             documentId={data.DocumentId}
             selectAndFocusFieldValueByPath={selectAndFocusFieldValueByPath}
