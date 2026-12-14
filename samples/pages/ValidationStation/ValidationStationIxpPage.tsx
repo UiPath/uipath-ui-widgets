@@ -23,6 +23,7 @@ import { useCallback, useEffect, useState } from "react";
 import { loadValidationStationWcOnDemand } from "../../duWcLoader";
 import CenteredText from "./CenteredText";
 import PageHeader from "../PageHeader";
+import { useTheme } from "../../theme";
 
 interface ValidationStationIxpPageProps {
   uipathSdk: UiPath;
@@ -53,6 +54,7 @@ let nextLogId = 0;
 function ValidationStationIxpPage({
   uipathSdk,
 }: ValidationStationIxpPageProps) {
+  const { theme } = useTheme();
   useEffect(() => {
     loadValidationStationWcOnDemand();
   }, []);
@@ -145,6 +147,7 @@ function ValidationStationIxpPage({
     if (mode === "widget") {
       return (
         <ValidationStation
+          theme={theme}
           key={loaded.key}
           sdk={uipathSdk}
           processedDocument={processedDocument}
@@ -166,6 +169,7 @@ function ValidationStationIxpPage({
     }
     return (
       <ValidationStation
+        theme={theme}
         key={loaded.key}
         artifacts={current.artifacts}
         documentId={processedDocument.metadata?.traceId}

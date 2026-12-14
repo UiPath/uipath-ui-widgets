@@ -11,6 +11,7 @@ import PageHeader from "./PageHeader";
 import CenteredText from "./ValidationStation/CenteredText";
 import TaskQueueRail from "./ValidationStation/TaskQueueRail";
 import { useDocumentValidationTasks } from "./ValidationStation/useDocumentValidationTasks";
+import { useTheme } from "../theme";
 
 // Hoisted so the element is not handed a new options object every render.
 const VIEWER_OPTIONS = {
@@ -30,6 +31,7 @@ interface DocumentViewerPageProps {
  * `Reference`, and `highlightReference` takes it back.
  */
 function DocumentViewerPage({ uipathSdk }: DocumentViewerPageProps) {
+  const { theme } = useTheme();
   const {
     taskList,
     tasksLoading,
@@ -144,6 +146,7 @@ function DocumentViewerPage({ uipathSdk }: DocumentViewerPageProps) {
         </Alert>
         <Box sx={{ flex: 1, minHeight: 0, overflow: "hidden" }}>
           <DocumentViewer
+            theme={theme}
             sdk={uipathSdk}
             data={contentValidationData}
             options={VIEWER_OPTIONS}
