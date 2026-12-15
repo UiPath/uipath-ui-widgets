@@ -5,3 +5,9 @@
 @source "../node_modules/@uipath/apollo-wind/dist/components/ui/{button,file-upload}.js";
 @source "../../../node_modules/@uipath/apollo-wind/dist/lib/*.js";
 @source "../../../node_modules/@uipath/apollo-wind/dist/components/ui/{button,file-upload}.js";
+
+// The published stylesheet is scoped to this root, so a utility class on the
+// root element itself would not match. Root sizing lives here instead.
+.uipath-multi-file-upload {
+  width: 400px;
+}

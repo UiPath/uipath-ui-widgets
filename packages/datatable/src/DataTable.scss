@@ -24,6 +24,12 @@
   }
 }
 
+// Body-level overlay mount (usePortalRoot). `contents` keeps the root's own
+// box rules above from adding layout to the host page.
+.uipath-datatable-container.uipath-datatable-portal {
+  display: contents;
+}
+
 .datatable-loading,
 .datatable-error,
 .datatable-empty {

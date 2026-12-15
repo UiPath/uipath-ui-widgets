@@ -24,6 +24,7 @@ import { apolloGridTheme } from "./gridTheme";
 import { useChoiceSetCache } from "./hooks/useChoiceSetCache";
 import { useEntityData } from "./hooks/useEntityData";
 import { useEntityRecordsCache } from "./hooks/useEntityRecordsCache";
+import { usePortalRoot } from "./hooks/usePortalRoot";
 import { useRowEditing } from "./hooks/useRowEditing";
 import type { DataTableProps } from "./types";
 import { GridRow, IdColumn, TelemetryService, TelemetryStatus } from "./types";
@@ -42,6 +43,7 @@ export const DataTable = ({
   showIdColumn = true,
 }: DataTableProps) => {
   const [showDiffDialog, setShowDiffDialog] = useState(false);
+  const portalRoot = usePortalRoot();
   const [gridApi, setGridApi] = useState<GridApi>();
   const [selectedRowsCount, setSelectedRowsCount] = useState(0);
   const [newRecords, setNewRecords] = useState<Map<string, any>>(new Map());
@@ -586,9 +588,9 @@ export const DataTable = ({
     <div
       className={`uipath-datatable-container ${isMasterDetailMode ? "datatable-master-detail" : ""}`}
     >
-      {/* Keeps Select and Dialog overlays inside the widget root, where the
-          scoped stylesheet and the Apollo theme tokens still reach them. */}
-      <PortalContainerProvider>
+      {/* Sends Select and Dialog overlays to a body-level element that carries
+          the root class — see usePortalRoot. */}
+      <PortalContainerProvider container={portalRoot ?? undefined}>
         <Toolbar
           onRefresh={refreshComponent}
           onShowDiff={openDiffDialog}
