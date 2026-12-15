@@ -80,6 +80,17 @@ describe("MultiFileUpload", () => {
     expect(screen.getAllByTestId("button")).toHaveLength(2);
   });
 
+  it("should keep utility classes off the root element", () => {
+    // The published stylesheet is scoped to `.uipath-multi-file-upload`, so a
+    // utility class on the root itself would never match. Root styles belong
+    // in MultiFileUpload.scss.
+    const { container } = render(<MultiFileUpload {...getDefaultProps()} />);
+
+    expect(container.firstElementChild?.className).toBe(
+      "uipath-multi-file-upload",
+    );
+  });
+
   it("should render with custom accept prop", () => {
     render(<MultiFileUpload {...getDefaultProps()} accept=".pdf,.doc" />);
 

@@ -5,7 +5,16 @@
 // at the repo root.
 import apolloWindPostcss from "@uipath/apollo-wind/postcss";
 import flattenLayers from "../../scripts/postcss-flatten-layers.js";
+import scopeSelectors from "../../scripts/postcss-scope-selectors.js";
 
+// Scope flattened CSS to the widget root so it cannot affect host pages.
+// `:where()` keeps the scope at zero specificity: ag-Grid styles itself with
+// `:where()` rules too, and a plain class scope would lift the Tailwind
+// preflight above them (no cell borders, padding or checkboxes).
 export default {
-  plugins: [...apolloWindPostcss.plugins, flattenLayers()],
+  plugins: [
+    ...apolloWindPostcss.plugins,
+    flattenLayers(),
+    scopeSelectors(":where(.uipath-datatable-container)"),
+  ],
 };

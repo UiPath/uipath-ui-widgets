@@ -58,6 +58,7 @@ let storedIsFullWidthRow: any;
 let storedFullWidthCellRenderer: any;
 let storedOnGroupByChange: any;
 let storedColumnDefs: any;
+let storedPageSizeSelector: any;
 let mockGridApi: any;
 
 // Mock Toolbar to capture callbacks and avoid Radix Select issues in jsdom
@@ -122,8 +123,10 @@ vi.mock("ag-grid-react", () => ({
     isFullWidthRow,
     fullWidthCellRenderer,
     pinnedTopRowData,
+    paginationPageSizeSelector,
   }: any) => {
     // Store callbacks for testing
+    storedPageSizeSelector = paginationPageSizeSelector;
     storedOnCellValueChanged = onCellValueChanged;
     storedOnSelectionChanged = onSelectionChanged;
     storedGetRowHeight = getRowHeight;
@@ -161,7 +164,7 @@ vi.mock("ag-grid-react", () => ({
       </div>
     );
   },
-  themeQuartz: {},
+  themeQuartz: { withParams: () => ({}) },
 }));
 
 describe("DataTable Integration Tests", () => {
@@ -275,6 +278,19 @@ describe("DataTable Integration Tests", () => {
     });
   });
 
+  it("should render the loading and error states inside the widget root", async () => {
+    mockGetById.mockRejectedValueOnce(new Error("Failed to fetch entity"));
+
+    render(<DataTable sdk={mockSdk as UiPath} entityId="entity-1" />);
+
+    expect(
+      screen.getByText("Loading...").closest(".uipath-datatable-container"),
+    ).not.toBeNull();
+
+    const error = await screen.findByText(/Error:/);
+    expect(error.closest(".uipath-datatable-container")).not.toBeNull();
+  });
+
   it("should have correct CSS classes", async () => {
     const { container } = render(
       <DataTable sdk={mockSdk as UiPath} entityId="entity-1" />,
@@ -299,6 +315,30 @@ describe("DataTable Integration Tests", () => {
 
     // PageSize prop should be passed to AgGrid
     // This is verified by the component not throwing errors
+  });
+
+  it("should offer the configured page size in the page-size picker", async () => {
+    render(
+      <DataTable sdk={mockSdk as UiPath} entityId="entity-1" pageSize={10} />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId("ag-grid-integration")).toBeInTheDocument();
+    });
+
+    expect(storedPageSizeSelector).toEqual([10, 20, 50, 100]);
+  });
+
+  it("should not duplicate a page size that is already a default option", async () => {
+    render(
+      <DataTable sdk={mockSdk as UiPath} entityId="entity-1" pageSize={50} />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId("ag-grid-integration")).toBeInTheDocument();
+    });
+
+    expect(storedPageSizeSelector).toEqual([20, 50, 100]);
   });
 
   it("should handle entity ID changes", async () => {
@@ -580,6 +620,40 @@ describe("DataTable Integration Tests", () => {
     });
   });
 
+  it("should mount the diff dialog in a body-level element that carries the root class", async () => {
+    const user = userEvent.setup();
+
+    const { container, unmount } = render(
+      <DataTable sdk={mockSdk as UiPath} entityId="entity-1" />,
+    );
+
+    await waitFor(() => {
+      expect(storedOnCellValueChanged).toBeDefined();
+    });
+
+    storedOnCellValueChanged({
+      data: { Id: "row1", name: "Updated Name", status: "Active" },
+      colDef: { field: "name" },
+      oldValue: "Item 1",
+      newValue: "Updated Name",
+    });
+
+    await user.click(screen.getByText(/Show Diff/));
+
+    const dialog = await screen.findByRole("dialog");
+    const portalRoot = dialog.closest(".uipath-datatable-portal");
+
+    // Styled by the scoped stylesheet, but outside the widget so a host
+    // transform or stacking context cannot clip it.
+    expect(portalRoot).not.toBeNull();
+    expect(portalRoot).toHaveClass("uipath-datatable-container");
+    expect(portalRoot?.parentElement).toBe(document.body);
+    expect(container.contains(dialog)).toBe(false);
+
+    unmount();
+    expect(document.querySelector(".uipath-datatable-portal")).toBeNull();
+  });
+
   it("should handle commit from diff dialog", async () => {
     const user = userEvent.setup();
 
@@ -616,6 +690,33 @@ describe("DataTable Integration Tests", () => {
     await waitFor(() => {
       expect(mockEntity.updateRecords).toHaveBeenCalled();
     });
+  });
+
+  it("should close the diff dialog when the last edited field is reverted", async () => {
+    const user = userEvent.setup();
+
+    render(<DataTable sdk={mockSdk as UiPath} entityId="entity-1" />);
+
+    await waitFor(() => {
+      expect(storedOnCellValueChanged).toBeDefined();
+    });
+
+    storedOnCellValueChanged({
+      data: { Id: "row1", name: "Updated Name", status: "Active" },
+      colDef: { field: "name" },
+      oldValue: "Item 1",
+      newValue: "Updated Name",
+    });
+
+    await user.click(screen.getByText(/Show Diff/));
+    await screen.findByRole("dialog");
+
+    await user.click(screen.getByTitle("Revert this field"));
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+    expect(screen.getByText("Show Diff (0)")).toBeInTheDocument();
   });
 
   it("should handle revert from diff dialog", async () => {

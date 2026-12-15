@@ -159,7 +159,7 @@ export const MultiFileUpload: FC<MultiFileUploadProps> = ({
   }, []);
 
   return (
-    <div className="uipath-multi-file-upload w-[400px]">
+    <div className="uipath-multi-file-upload">
       <FileUpload
         key={fileUploadKey}
         onFilesChange={handleFilesChange}

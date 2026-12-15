@@ -2,9 +2,9 @@ import { GridRow } from "../types";
 import { getFieldValue, ChoiceSetValuesMap } from "../utils/fieldUtils";
 import { EntityGetResponse } from "@uipath/uipath-typescript/entities";
 import type { ColDef } from "ag-grid-community";
-import { themeQuartz } from "ag-grid-community";
 import { AgGridReact } from "ag-grid-react";
 import { useMemo } from "react";
+import { apolloGridTheme } from "../gridTheme";
 import "./DetailPanel.css";
 
 interface DetailPanelProps {
@@ -59,7 +59,7 @@ export const DetailPanel = ({
           resizable: true,
           flex: 1,
         }}
-        theme={themeQuartz}
+        theme={apolloGridTheme}
       />
     </div>
   );

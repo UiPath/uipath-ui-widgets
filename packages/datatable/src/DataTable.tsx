@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { toast, Toaster } from "@uipath/apollo-wind";
+import { PortalContainerProvider, toast, Toaster } from "@uipath/apollo-wind";
 import { trackTelemetry } from "./utils/telemetryUtils";
 import { ChoiceSets, Entities } from "@uipath/uipath-typescript/entities";
 import type {
@@ -13,7 +13,6 @@ import type {
   RowClassParams,
   RowHeightParams,
 } from "ag-grid-community";
-import { themeQuartz } from "ag-grid-community";
 import { AgGridReact } from "ag-grid-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CellWithExpandButton } from "./components/CellWithExpandButton";
@@ -21,9 +20,11 @@ import { DetailPanel } from "./components/DetailPanel";
 import { DiffDialog } from "./components/DiffDialog";
 import { Toolbar } from "./components/Toolbar";
 import "./DataTable.css";
+import { apolloGridTheme } from "./gridTheme";
 import { useChoiceSetCache } from "./hooks/useChoiceSetCache";
 import { useEntityData } from "./hooks/useEntityData";
 import { useEntityRecordsCache } from "./hooks/useEntityRecordsCache";
+import { usePortalRoot } from "./hooks/usePortalRoot";
 import { useRowEditing } from "./hooks/useRowEditing";
 import type { DataTableProps } from "./types";
 import { GridRow, IdColumn, TelemetryService, TelemetryStatus } from "./types";
@@ -42,6 +43,7 @@ export const DataTable = ({
   showIdColumn = true,
 }: DataTableProps) => {
   const [showDiffDialog, setShowDiffDialog] = useState(false);
+  const portalRoot = usePortalRoot();
   const [gridApi, setGridApi] = useState<GridApi>();
   const [selectedRowsCount, setSelectedRowsCount] = useState(0);
   const [newRecords, setNewRecords] = useState<Map<string, any>>(new Map());
@@ -58,6 +60,11 @@ export const DataTable = ({
     choiceSetService.current,
   );
 
+  // ag-Grid leaves the page-size picker blank when the current size is not one of its options.
+  const pageSizeOptions = useMemo(
+    () => [...new Set([pageSize, 20, 50, 100])].sort((a, b) => a - b),
+    [pageSize],
+  );
   const closeDiffDialog = useCallback(() => setShowDiffDialog(false), []);
 
   const {
@@ -559,11 +566,20 @@ export const DataTable = ({
   }, [entityId, refreshComponent]);
 
   if (loading) {
-    return <div className="datatable-loading">Loading...</div>;
+    // The stylesheet is scoped to the widget root, so every state renders inside it.
+    return (
+      <div className="uipath-datatable-container">
+        <div className="datatable-loading">Loading...</div>
+      </div>
+    );
   }
 
   if (error) {
-    return <div className="datatable-error">Error: {error}</div>;
+    return (
+      <div className="uipath-datatable-container">
+        <div className="datatable-error">Error: {error}</div>
+      </div>
+    );
   }
 
   const isMasterDetailMode = !!selectedGroupBy;
@@ -572,68 +588,73 @@ export const DataTable = ({
     <div
       className={`uipath-datatable-container ${isMasterDetailMode ? "datatable-master-detail" : ""}`}
     >
-      <Toolbar
-        onRefresh={refreshComponent}
-        onShowDiff={openDiffDialog}
-        onDelete={handleDeleteRecords}
-        onAddRow={handleAddRow}
-        onInsertRecord={handleInsertRecord}
-        onDiscardNewRecords={handleDiscardNewRecords}
-        editedRowsCount={editedRows.size}
-        selectedRowsCount={selectedRowsCount}
-        newRecordsCount={newRecords.size}
-        groupableColumns={groupableColumns}
-        selectedGroupBy={selectedGroupBy}
-        onGroupByChange={handleGroupByChange}
-      />
-
-      <div className="datatable-grid-wrapper">
-        <AgGridReact
-          key={selectedGroupBy || "default"}
-          rowData={rowData}
-          columnDefs={columnDefs}
-          pagination={true}
-          paginationPageSize={pageSize}
-          getRowId={getRowId}
-          defaultColDef={{
-            sortable: true,
-            filter: true,
-            resizable: true,
-            editable: !isMasterDetailMode,
-            minWidth: 100,
-          }}
-          pinnedTopRowData={pinnedTopRowData}
-          theme={themeQuartz}
-          onCellValueChanged={handleCellValueChanged}
-          rowSelection={!isMasterDetailMode ? rowSelection : undefined}
-          rowClassRules={rowClassRules}
-          onGridReady={onGridReady}
-          onSelectionChanged={
-            !isMasterDetailMode ? onSelectionChanged : undefined
-          }
-          {...(isMasterDetailMode && {
-            getRowHeight,
-            getRowClass,
-            isFullWidthRow,
-            fullWidthCellRenderer,
-            suppressScrollOnNewData: true,
-            maintainColumnOrder: true,
-            suppressRowTransform: true,
-          })}
+      {/* Sends Select and Dialog overlays to a body-level element that carries
+          the root class — see usePortalRoot. */}
+      <PortalContainerProvider container={portalRoot ?? undefined}>
+        <Toolbar
+          onRefresh={refreshComponent}
+          onShowDiff={openDiffDialog}
+          onDelete={handleDeleteRecords}
+          onAddRow={handleAddRow}
+          onInsertRecord={handleInsertRecord}
+          onDiscardNewRecords={handleDiscardNewRecords}
+          editedRowsCount={editedRows.size}
+          selectedRowsCount={selectedRowsCount}
+          newRecordsCount={newRecords.size}
+          groupableColumns={groupableColumns}
+          selectedGroupBy={selectedGroupBy}
+          onGroupByChange={handleGroupByChange}
         />
-      </div>
 
-      <DiffDialog
-        entity={entity}
-        isOpen={showDiffDialog}
-        onClose={closeDiffDialog}
-        onCommit={handleCommit}
-        onRevertAll={handleRevertAll}
-        onRevertField={handleRevertField}
-        diffData={getDiffData(editedRows, originalData)}
-        choiceSetValuesMap={choiceSetValuesMap}
-      />
-      <Toaster position="top-right" />
+        <div className="datatable-grid-wrapper">
+          <AgGridReact
+            key={selectedGroupBy || "default"}
+            rowData={rowData}
+            columnDefs={columnDefs}
+            pagination={true}
+            paginationPageSize={pageSize}
+            paginationPageSizeSelector={pageSizeOptions}
+            getRowId={getRowId}
+            defaultColDef={{
+              sortable: true,
+              filter: true,
+              resizable: true,
+              editable: !isMasterDetailMode,
+              minWidth: 100,
+            }}
+            pinnedTopRowData={pinnedTopRowData}
+            theme={apolloGridTheme}
+            onCellValueChanged={handleCellValueChanged}
+            rowSelection={!isMasterDetailMode ? rowSelection : undefined}
+            rowClassRules={rowClassRules}
+            onGridReady={onGridReady}
+            onSelectionChanged={
+              !isMasterDetailMode ? onSelectionChanged : undefined
+            }
+            {...(isMasterDetailMode && {
+              getRowHeight,
+              getRowClass,
+              isFullWidthRow,
+              fullWidthCellRenderer,
+              suppressScrollOnNewData: true,
+              maintainColumnOrder: true,
+              suppressRowTransform: true,
+            })}
+          />
+        </div>
+
+        <DiffDialog
+          entity={entity}
+          isOpen={showDiffDialog}
+          onClose={closeDiffDialog}
+          onCommit={handleCommit}
+          onRevertAll={handleRevertAll}
+          onRevertField={handleRevertField}
+          diffData={getDiffData(editedRows, originalData)}
+          choiceSetValuesMap={choiceSetValuesMap}
+        />
+        <Toaster position="top-right" />
+      </PortalContainerProvider>
     </div>
   );
 };

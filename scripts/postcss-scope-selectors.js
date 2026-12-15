@@ -5,7 +5,10 @@
  * preserving nesting and leaving keyframes, custom properties, and fonts
  * global. The transform is idempotent.
  *
- * @param {string} rootSelector the widget root
+ * Pass the root wrapped in `:where()` to scope at zero specificity, for a
+ * widget whose embedded third-party styles must keep outranking the reset.
+ *
+ * @param {string} rootSelector the widget root, e.g. `.my-widget` or `:where(.my-widget)`
  * @returns {import('postcss').Plugin}
  */
 const scopeSelectors = (rootSelector) => {
@@ -27,10 +30,13 @@ const scopeSelectors = (rootSelector) => {
     return true;
   };
 
+  // The widget's own rules name the root as a bare class even when the scope is `:where(...)`.
+  const bareRoot = rootSelector.replace(/^:where\((.+)\)$/, "$1");
+
   const scopeSelector = (selector) => {
     const trimmed = selector.trim();
     if (NESTING_AMPERSAND.test(trimmed)) return selector;
-    if (trimmed.includes(rootSelector)) return selector;
+    if (trimmed.includes(bareRoot)) return selector;
 
     const docRoot = DOC_ROOT.exec(trimmed);
     if (docRoot) {
