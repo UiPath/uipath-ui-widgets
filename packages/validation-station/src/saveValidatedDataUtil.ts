@@ -15,9 +15,9 @@ export interface SaveValidatedDataResult {
   error?: string;
   /**
    * A `ProcessedDocument` submit only: the validated document — the payload
-   * with its `result` replaced by the validated one — to complete the Action
-   * Center task with, verbatim. Set even when `success` is `false`, since a
-   * failed record write must not stop the task from completing.
+   * with its `result` replaced by the validated one — for completing the
+   * task. Set even when `success` is `false`, so a failed record write does
+   * not stop the task from completing.
    */
   processedDocument?: ValidatedProcessedDocument;
 }
