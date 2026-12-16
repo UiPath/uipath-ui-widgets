@@ -57,8 +57,7 @@ export function toReviewedExtraction(
  * replaced by `validatedData` and `metadata.hitl.draft` set. A submit's result
  * carries no `confirmations` — a submit confirms every value.
  *
- * Complete the Action Center task with a submit's document, verbatim: the node
- * downstream reads it as its output.
+ * A submit's document is the validated one, for completing the task.
  *
  * @throws if `validatedData` is not an IXP extraction.
  */
