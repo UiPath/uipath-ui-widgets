@@ -81,7 +81,7 @@ A Flow IXP extract node emits a `ProcessedDocument` rather than a `ContentValida
   sdk={sdk}
   processedDocument={processedDocument}
   onSubmit={(request, result) => {
-    // Names from the README's IXP sketch
+    // Names from the README's IXP example
     if (result?.processedDocument)
       app.completeTask("Approve", {
         processedDocument: result.processedDocument,
@@ -93,7 +93,7 @@ A Flow IXP extract node emits a `ProcessedDocument` rather than a `ContentValida
 - **Loading.** The document opens on the result last saved against the producing span (a draft), else on the payload's `result`. A draft reopens with the values the reviewer had confirmed. `documentId` defaults to `metadata.pipelineRunId`.
 - **Saving.** Submit and draft record the review against the producing span; report-as-exception records a rejection with the reason. `request.validatedData` is an `IXPExtraction` on submit, and an `IXPReviewedExtraction` — the same plus the reviewer's `confirmations` — on a draft.
 - **Record format.** A review is stored as the `ProcessedDocument` the widget was given, with its `result` replaced by the validated one and `metadata.hitl.draft` set — `true` for a draft, `false` for a submit. A record in any other shape is ignored on load, and the document opens on the payload's `result`.
-- **Completing the task is yours.** A submit's `result.processedDocument` is the validated document, set whatever `result.success` says, so a failed record write doesn't block the review. Complete the task with it under the name your app's schema gives it, as in the [README sketch](https://github.com/UiPath/uipath-ui-widgets/tree/develop/packages/validation-station#from-a-flow-ixp-extract-node). `toValidatedProcessedDocument(processedDocument, validatedData, draft)` builds it when you persist yourself.
+- **Completing the task is yours.** A submit's `result.processedDocument` is the validated document, set whatever `result.success` says, so a failed record write doesn't block the review. Complete the task with it under the name your app's schema gives it, as in the [README example](https://github.com/UiPath/uipath-ui-widgets/tree/develop/packages/validation-station#from-a-flow-ixp-extract-node). `toValidatedProcessedDocument(processedDocument, validatedData, draft)` builds it when you persist yourself.
 - **Subcomponents.** `FieldsForm` saves a Flow document as `ValidationStation` does. See the [subcomponents guide](https://github.com/UiPath/uipath-ui-widgets/blob/develop/packages/validation-station/docs/validation-station-subcomponents.md#ixp-documents).
 - **OAuth scopes.** The `sdk`'s token needs `Traces.Api` (the run's spans, and the review record) `OR.Buckets.Read` (the document, DOM and OCR text, via ECS) and `OR.Users.Read` (ECS checks the reviewer's folder permissions through Orchestrator before it hands out a download link). A coded action app completing the task also needs `OR.Tasks`. A missing scope surfaces as a 401/403 in the load or save error.
 - **Hosting.** The artifacts are downloaded in the browser from pre-signed ECS storage URLs, so the host's origin must be in the ECS storage account's CORS rules. Coded apps (`https://{org}.{env}.uipath.host`) are.
@@ -120,7 +120,7 @@ const artifacts = await fetchProcessedDocumentArtifacts(sdk, processedDocument);
       request,
     );
     // Undefined only for a payload the station could not have reviewed.
-    // Names from the README's IXP sketch
+    // Names from the README's IXP example
     if (result.processedDocument)
       app.completeTask("Approve", {
         processedDocument: result.processedDocument,

@@ -62,13 +62,13 @@ The default location works for a Coded App and for a plain host alike. For anoth
 
 ## Quick start: a Coded Action App
 
-A Document Understanding workflow raises a validation action, and Action Center opens your app on it. The app reads the task, renders the widget, and completes the task once the reviewer approves or rejects the document. This is a sketch; the [`action-app-with-document-validation`](https://github.com/UiPath/uipath-typescript/tree/main/samples/coded-action-apps/action-app-with-document-validation) sample is the full app, with loading state, error and draft messages, and theming.
+A Document Understanding workflow raises a validation action, and Action Center opens your app on it. The app reads the task, renders the widget, and completes the task once the reviewer approves or rejects the document. The [`action-app-with-document-validation`](https://github.com/UiPath/uipath-typescript/tree/main/samples/coded-action-apps/action-app-with-document-validation) sample is the full app, with loading state, error and draft messages, and theming.
 
 ```bash
 npm install @uipath/coded-action-app
 ```
 
-The app's `action-schema.json` names the task data it reads and returns, and the outcomes it completes with; shape it to your use case. Completing a task replaces its data with what the app passes, and opening the completed task loads the app read-only on that data. This sketch takes the `ContentValidationData` as an input, returns the reviewer's reason on a rejection, and completes with one of two outcomes:
+The app's `action-schema.json` names the task data it reads and returns, and the outcomes it completes with; shape it to your use case. Completing a task replaces its data with what the app passes, and opening the completed task loads the app read-only on that data. This example takes the `ContentValidationData` as an input, returns the reviewer's reason on a rejection, and completes with one of two outcomes:
 
 ```json title="action-schema.json"
 {
@@ -141,7 +141,7 @@ The widget saves nothing for a Document Understanding exception report, and `Orc
 
 ### From a Flow IXP extract node
 
-The Flow binds the extract node's `ProcessedDocument` to one of the app's fields, and reads the completed task's data as the step's output, with the outcome as `Action`. The widget records the review against the Flow run, so the validated document travels back in the task data. This sketch's schema has an inOut `processedDocument`, an output `exceptionReason`, and outcomes `Approve` and `Reject`:
+The Flow binds the extract node's `ProcessedDocument` to one of the app's fields, and reads the completed task's data as the step's output, with the outcome as `Action`. The widget records the review against the Flow run, so the validated document travels back in the task data. This example's schema has an inOut `processedDocument`, an output `exceptionReason`, and outcomes `Approve` and `Reject`:
 
 ```tsx
 <ValidationStation

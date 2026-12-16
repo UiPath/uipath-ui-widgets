@@ -34,7 +34,7 @@ Every panel also takes `artifacts`, `documentId`, `instanceId`, `theme`, `langua
 
 ## Example: a Coded Action App
 
-A sketch of the [`action-app-with-document-validation-subcomponents`](https://github.com/UiPath/uipath-typescript/tree/main/samples/coded-action-apps/action-app-with-document-validation-subcomponents) sample: the task's document reviewed in five panels. `sdk` and `app` are created as in the README's [quick start](https://github.com/UiPath/uipath-ui-widgets/tree/develop/packages/validation-station#quick-start-a-coded-action-app).
+A condensed version of the [`action-app-with-document-validation-subcomponents`](https://github.com/UiPath/uipath-typescript/tree/main/samples/coded-action-apps/action-app-with-document-validation-subcomponents) sample: the task's document reviewed in five panels. `sdk` and `app` are created as in the README's [quick start](https://github.com/UiPath/uipath-ui-widgets/tree/develop/packages/validation-station#quick-start-a-coded-action-app).
 
 ```tsx
 import {
@@ -114,7 +114,7 @@ return (
       sdk={sdk}
       processedDocument={processedDocument}
       onSubmit={(_request, result) => {
-        // Names from the README's IXP sketch
+        // Names from the README's IXP example
         if (result?.processedDocument)
           app.completeTask("Approve", {
             processedDocument: result.processedDocument,
