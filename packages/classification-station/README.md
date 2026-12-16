@@ -153,7 +153,7 @@ The representation is a type parameter, defaulting to Document Understanding. Na
 - **Completing the task is yours.** A submit's `result.processedDocument` is the validated document — the same one the record holds, a `ValidatedClassificationProcessedDocument` — so complete the task with it, verbatim, whatever `result.success` says: a failed record write must not block the review. `toValidatedClassificationProcessedDocument(processedDocument, classification, draft)` builds it when you persist yourself.
 - **The form and the viewer.** `ClassificationForm` takes `processedDocument` and saves as `ClassificationStation` does. `ClassificationDocumentViewer` takes it too, and reads only the document — no review lookup.
 - **Both payloads.** If `data` and `processedDocument` are both passed, `data` wins.
-- **OAuth scopes.** The `sdk`'s token needs `Traces.Api` (the run's spans, and the review record) `OR.Buckets.Read` (the document, DOM and OCR text, via ECS) and `OR.Users.Read` (ECS checks the reviewer's folder permissions with it). A missing scope surfaces as a 401/403 in the load or save error.
+- **OAuth scopes.** The `sdk`'s token needs `Traces.Api` (the run's spans, and the review record), `OR.Buckets.Read` (the document, DOM and OCR text, via ECS) and `OR.Users.Read` (ECS checks the reviewer's folder permissions with it). A missing scope surfaces as a 401/403 in the load or save error.
 - **Hosting.** The artifacts are downloaded in the browser from pre-signed ECS storage URLs, so the host's origin must be in the ECS storage account's CORS rules. Coded apps (`https://{org}.{env}.uipath.host`) are.
 
 The widget does this through exported functions, so a host that fetches up front runs exactly the same code:
