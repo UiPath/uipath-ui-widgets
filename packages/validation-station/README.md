@@ -635,14 +635,13 @@ What it does need is the package copied into `public/`, which Vite serves verbat
     "stage-du-wc": "node scripts/stage-du-wc.mjs",
     "predev": "npm run stage-du-wc",
     "prebuild": "npm run stage-du-wc"
-  },
-  "devDependencies": {
-    "@uipath/du-validation-station-wc": "1.0.0"
   }
 }
 ```
 
 The script copies `node_modules/@uipath/du-validation-station-wc` to `public/du-vs-wc` — which is exactly where the `deploymentUrl` default looks — skipping the npm metadata, verifying that `main.js`, `polyfills.js`, `styles.css`, `fonts.css` and `du-assets/` all landed, and stamping the staged version so a repeat run is a no-op. Take it as-is: [`scripts/stage-du-wc.mjs`](https://github.com/UiPath/uipath-typescript/blob/main/samples/document-validation-app/scripts/stage-du-wc.mjs).
+
+The web component needs no entry in your `package.json`: this package pins it exactly, so npm installs it at the top level of `node_modules`, where the script finds it. Don't declare it yourself — a second pin falls behind on the next widget upgrade, npm then nests this package's copy, and the script keeps staging the old one.
 
 > **Tip: Keep `public/du-vs-wc` out of git**
 > It is generated, and it is tens of megabytes — the fonts alone are most of it. Add it to `.gitignore` and let the `predev` / `prebuild` hooks produce it.
