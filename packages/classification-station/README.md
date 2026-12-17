@@ -237,6 +237,8 @@ Unset inputs are not assigned, so the element keeps its own defaults. Customizat
 
 "Full station only" keys do nothing on `ClassificationForm` and `ClassificationDocumentViewer`.
 
+`documentViewerOptions.documentName` names the file that "Download document" saves. The [Document Viewer README](../document-viewer/README.md#naming-the-downloaded-document) explains how the viewer adds the extension.
+
 ```tsx
 <ClassificationStation
   sdk={sdk}

@@ -149,6 +149,39 @@ return viewable ? <DocumentViewer artifacts={viewable} /> : <Spinner />;
 
 With `original` left out and `text` set, the viewer opens in text view.
 
+### Naming the downloaded document
+
+With `showDownloadButton` set, "Download document" saves `original`. `documentName` sets the name of the saved file:
+
+```tsx
+<DocumentViewer
+  sdk={sdk}
+  data={task.data}
+  options={{
+    documentName: "invoice-0042.pdf",
+    floatingButtonsOptions: { showDownloadButton: true },
+  }}
+/>
+```
+
+The Validation Station and the Classification Station take the same keys in `options.documentViewerOptions`.
+
+The viewer gets the extension from the document's file type: PDF, PNG, JPEG, TIFF, BMP, GIF or WebP.
+
+| `documentName`        | Saved file (PDF document) |
+| --------------------- | ------------------------- |
+| `invoice-0042.pdf`    | `invoice-0042.pdf`        |
+| `invoice-0042`        | `invoice-0042.pdf`        |
+| `INVOICE.PDF`         | `INVOICE.PDF`             |
+| `invoice.png`         | `invoice.png.pdf`         |
+| `scans/invoice:1.pdf` | `invoice1.pdf`            |
+| not set, or empty     | `document.pdf`            |
+
+- The extension is added only when the name does not end with it. The check ignores case, and accepts `.jpeg` for a JPEG and `.tif` for a TIFF.
+- A different extension stays in the name, as in `invoice.png.pdf`. Pass the base name if you do not know the file type.
+- Folders and the characters `< > : " | ? *` are removed, and so are dots and spaces at the start and the end.
+- For a file type that is not in the list above, the name is used as it is, with no extension added.
+
 ## Linking it to a form
 
 The viewer is linked through content references, in and out. A reference is a `DuFramework.ResultsContentReference` — the `Reference` of each value in an extraction result's `ResultsDocument.Fields`. This package holds no extraction result, so the fields come from your own source:
@@ -226,7 +259,7 @@ With the Validation Station package, its artifacts carry the extraction result (
 | `persistent`         | `boolean`                                    | `false`   | Renders the persistent element variant, which survives portal/DOM detachment and is force-destroyed on unmount |
 | `className`, `style` |                                              | —         | Set on the element                                                                                             |
 
-`options` is the same `DocumentViewerOptions` object the Validation Station and the Classification Station take as `options.documentViewerOptions`: `floatingButtonsOptions` (`hideTextView`, `hideInteractionTypeButton`, `defaultInteractionType`, `hideSearch`, `hideKeyboardShortcutsButton`, `hideSwitchPanelSidesButton`, `hideExtractedTokensToggle`, `hideZoom`, `hideRotate`, `hidePageNavigation`, `showDownloadButton`), `autoRotationThreshold`, `disableSelection` and `documentName`. `hideZoom` and `hideRotate` also turn off the matching keyboard shortcuts. `showDownloadButton` adds a "Download document" menu entry that saves `original`; it stays hidden while `original` is unset. `documentName` names the saved file, for example `invoice.pdf`, and is `document` when unset. The viewer adds the extension of the file type when the name does not end with it: `invoice` becomes `invoice.pdf`, but `invoice.png` becomes `invoice.png.pdf` for a PDF. The [Validation Station README](../validation-station/README.md#naming-the-downloaded-document) gives the full rules. Pass a new object to change it.
+`options` is the same `DocumentViewerOptions` object the Validation Station and the Classification Station take as `options.documentViewerOptions`: `floatingButtonsOptions` (`hideTextView`, `hideInteractionTypeButton`, `defaultInteractionType`, `hideSearch`, `hideKeyboardShortcutsButton`, `hideSwitchPanelSidesButton`, `hideExtractedTokensToggle`, `hideZoom`, `hideRotate`, `hidePageNavigation`, `showDownloadButton`), `autoRotationThreshold`, `disableSelection` and `documentName`. `hideZoom` and `hideRotate` also turn off the matching keyboard shortcuts. `showDownloadButton` adds a "Download document" menu entry that saves `original`; it stays hidden while `original` is unset. `documentName` names the saved file; see [Naming the downloaded document](#naming-the-downloaded-document). Pass a new object to change it.
 
 ## Outputs
 
