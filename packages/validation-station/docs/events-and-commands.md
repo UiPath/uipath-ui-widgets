@@ -40,19 +40,17 @@ All optional.
 
 `IValidationStationOptions` comes from the web component: every option, with its description, is in `types.d.ts` of `@uipath/du-validation-station-wc`. The common ones:
 
-| Option                        | Description                                                                                                                             |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `hideReportAsExceptionButton` | Hides the Report as exception button                                                                                                    |
-| `hideDiscardButton`           | Hides the Discard button and turns off its keyboard shortcut                                                                            |
-| `hideDocumentTypeField`       | Hides the document type field. Defaults to `true` for an IXP taxonomy                                                                   |
-| `hideBusinessRules`           | Hides the fields form's business-rules panel, for a host that renders the rules separately                                              |
-| `fieldsSectionPosition`       | `'left'` (default) or `'right'` of the viewer                                                                                           |
-| `defaultFieldsAreaPercentage` | The fields panel's starting width, as a percentage of the element. A width the reviewer dragged wins, and the panel stays within 30–80% |
-| `fieldFilterOptions`          | Trims or removes the field-filter toolbar: `hideBar`, `hideConfirmed`, `hideNotExtracted`, `hideNoFlaggedIssues`                        |
-| `emitDtoStateChanges`         | Makes `onExtractionResultChanged` fire on every change                                                                                  |
-| `documentViewerOptions`       | The embedded viewer's configuration, the same object the standalone document viewer takes                                               |
-
-`documentViewerOptions.documentName` names the file the viewer's "Download document" saves, and `documentViewerOptions.floatingButtonsOptions.showDownloadButton` shows that menu entry. The viewer adds the file type's extension when the name doesn't end with it; the [Document Viewer README](https://github.com/UiPath/uipath-ui-widgets/tree/develop/packages/document-viewer#naming-the-downloaded-document) gives the rules.
+| Option                        | Description                                                                                                                                                                                       |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hideReportAsExceptionButton` | Hides the Report as exception button                                                                                                                                                              |
+| `hideDiscardButton`           | Hides the Discard button and turns off its keyboard shortcut                                                                                                                                      |
+| `hideDocumentTypeField`       | Hides the document type field. Defaults to `true` for an IXP taxonomy                                                                                                                             |
+| `hideBusinessRules`           | Hides the fields form's business-rules panel, for a host that renders the rules separately                                                                                                        |
+| `fieldsSectionPosition`       | `'left'` (default) or `'right'` of the viewer                                                                                                                                                     |
+| `defaultFieldsAreaPercentage` | The fields panel's starting width, as a percentage of the element. A width the reviewer dragged wins, and the panel stays within 30–80%                                                           |
+| `fieldFilterOptions`          | Trims or removes the field-filter toolbar: `hideBar`, `hideConfirmed`, `hideNotExtracted`, `hideNoFlaggedIssues`                                                                                  |
+| `emitDtoStateChanges`         | Makes `onExtractionResultChanged` fire on every change                                                                                                                                            |
+| `documentViewerOptions`       | The embedded viewer's configuration: the same object as the Document Viewer's `options`. See its [Props](https://github.com/UiPath/uipath-ui-widgets/tree/develop/packages/document-viewer#props) |
 
 ### Commands
 
