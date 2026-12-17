@@ -40,6 +40,7 @@ import PageHeader from "./PageHeader";
 import CenteredText from "./ValidationStation/CenteredText";
 import TaskQueueRail from "./ValidationStation/TaskQueueRail";
 import { useDocumentValidationTasks } from "./ValidationStation/useDocumentValidationTasks";
+import { useTheme } from "../theme";
 
 interface ClassificationStationPageProps {
   uipathSdk: UiPath;
@@ -98,6 +99,7 @@ function SplitClassificationLayout({
   sdk: UiPath;
   data: CsContentValidationData;
 }) {
+  const { theme } = useTheme();
   const { artifacts, error } = useCsDocumentArtifacts(sdk, data);
   // Unique per mounted pair and per document, so a new pair never meets an
   // old element still answering the previous id.
@@ -109,12 +111,14 @@ function SplitClassificationLayout({
   return (
     <SplitGrid>
       <ClassificationDocumentViewer
+        theme={theme}
         artifacts={artifacts}
         documentId={data.DocumentId}
         instanceId={instanceId}
         style={fill}
       />
       <ClassificationForm
+        theme={theme}
         {...formProps}
         sdk={sdk}
         data={data}
@@ -139,6 +143,7 @@ function IxpSplitClassificationLayout({
   sdk: UiPath;
   processedDocument: ProcessedDocument;
 }) {
+  const { theme } = useTheme();
   const { artifacts, error } = useClassificationProcessedDocumentArtifacts(
     sdk,
     processedDocument,
@@ -152,12 +157,14 @@ function IxpSplitClassificationLayout({
   return (
     <SplitGrid>
       <ClassificationDocumentViewer
+        theme={theme}
         artifacts={artifacts}
         documentId={documentId}
         instanceId={instanceId}
         style={fill}
       />
       <ClassificationForm<"ixp">
+        theme={theme}
         {...formProps}
         sdk={sdk}
         processedDocument={processedDocument}
@@ -223,6 +230,7 @@ function DuPrefetchedLayout({
   data: CsContentValidationData;
   layout: Layout;
 }) {
+  const { theme } = useTheme();
   const fetched = useHostFetch<CsContentValidationData, CsDocumentArtifacts>(
     fetchCsDocumentArtifacts,
     sdk,
@@ -245,6 +253,7 @@ function DuPrefetchedLayout({
   if (layout === "station") {
     return (
       <ClassificationStation
+        theme={theme}
         artifacts={artifacts}
         documentId={data.DocumentId}
         {...callbacks}
@@ -254,12 +263,14 @@ function DuPrefetchedLayout({
   return (
     <SplitGrid>
       <ClassificationDocumentViewer
+        theme={theme}
         artifacts={artifacts}
         documentId={data.DocumentId}
         instanceId={instanceId}
         style={fill}
       />
       <ClassificationForm
+        theme={theme}
         {...callbacks}
         artifacts={artifacts}
         documentId={data.DocumentId}
@@ -285,6 +296,7 @@ function IxpPrefetchedLayout({
   processedDocument: ProcessedDocument;
   layout: Layout;
 }) {
+  const { theme } = useTheme();
   const fetched = useHostFetch<ProcessedDocument, CsIxpDocumentArtifacts>(
     fetchClassificationProcessedDocumentArtifacts,
     sdk,
@@ -308,6 +320,7 @@ function IxpPrefetchedLayout({
   if (layout === "station") {
     return (
       <ClassificationStation<"ixp">
+        theme={theme}
         artifacts={artifacts}
         documentId={documentId}
         {...callbacks}
@@ -317,12 +330,14 @@ function IxpPrefetchedLayout({
   return (
     <SplitGrid>
       <ClassificationDocumentViewer
+        theme={theme}
         artifacts={artifacts}
         documentId={documentId}
         instanceId={instanceId}
         style={fill}
       />
       <ClassificationForm<"ixp">
+        theme={theme}
         {...callbacks}
         artifacts={artifacts}
         documentId={documentId}
@@ -357,6 +372,7 @@ function IxpPrefetchedLayout({
 function ClassificationStationPage({
   uipathSdk,
 }: ClassificationStationPageProps) {
+  const { theme } = useTheme();
   const {
     taskList,
     tasksLoading,
@@ -612,6 +628,7 @@ function ClassificationStationPage({
           />
         ) : (
           <ClassificationStation<"ixp">
+            theme={theme}
             key={selectedTask.id}
             sdk={uipathSdk}
             processedDocument={document}
@@ -678,6 +695,7 @@ function ClassificationStationPage({
         />
       ) : (
         <ClassificationStation
+          theme={theme}
           sdk={uipathSdk}
           data={contentValidationData}
           {...callbacks}
