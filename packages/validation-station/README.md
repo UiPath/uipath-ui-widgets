@@ -566,6 +566,25 @@ const [save, setSave] = useState<{ validate: boolean } | undefined>(undefined);
 <ValidationStation sdk={sdk} data={data} save={save} />
 ```
 
+### Naming the downloaded document
+
+`showDownloadButton` adds "Download document" to the viewer's menu. `documentName` sets the name of the saved file:
+
+```tsx
+<ValidationStation
+  sdk={sdk}
+  data={data}
+  options={{
+    documentViewerOptions: {
+      documentName: "invoice-0042.pdf",
+      floatingButtonsOptions: { showDownloadButton: true },
+    },
+  }}
+/>
+```
+
+The viewer adds the extension of the file type when the name does not end with it. The [Document Viewer README](../document-viewer/README.md#naming-the-downloaded-document) gives the rules.
+
 ## Hosting the web component
 
 The widgets in this package render the Validation Station **web component**, which ships as a prebuilt Angular bundle in [`@uipath/du-validation-station-wc`](https://www.npmjs.com/package/@uipath/du-validation-station-wc). The bundle is **not** imported by the package — it is loaded at runtime from a URL you host, via [`@uipath/du-utils`](https://www.npmjs.com/package/@uipath/du-utils).
@@ -685,7 +704,8 @@ From 1.0.0:
   `customizationInfo` to keep the modern mode.
 - **`documentViewerOptions.documentName`** names the file "Download document"
   saves, for example `invoice.pdf`. Without it, the file is still
-  `document.<ext>`.
+  `document.<ext>`. See
+  [Naming the downloaded document](#naming-the-downloaded-document).
 - **`FeatureCustomization.FieldListFilters`** in `customizationInfo` sets the
   field-list filters a validator starts with (`HideConfirmed`, `HideEmpty`,
   `HideNoIssues`, `SelectedFieldIds`), over the filters the user last used.
@@ -878,6 +898,7 @@ Miss it and nothing renders. See [Hosting the web component](#hosting-the-web-co
 - the build-time `du-assets` / `media` / CSS copy plugin
 - `optimizeDeps.exclude` for `@uipath/du-validation-station-wc`
 - any dev-server middleware that intercepted the component's raw `fetch("styles.css")` by sniffing `Sec-Fetch-Dest`
+
 <!-- /details -->
 
 <!-- details warning: Save callbacks are unified -->
