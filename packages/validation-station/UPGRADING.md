@@ -17,7 +17,8 @@ From 1.0.0:
   `customizationInfo` to keep the modern mode.
 - **`documentViewerOptions.documentName`** names the file "Download document"
   saves, for example `invoice.pdf`. Without it, the file is still
-  `document.<ext>`.
+  `document.<ext>`. See
+  [Naming the downloaded document](https://github.com/UiPath/uipath-ui-widgets/blob/develop/packages/validation-station/docs/events-and-commands.md#naming-the-downloaded-document).
 - **`FeatureCustomization.FieldListFilters`** in `customizationInfo` sets the
   field-list filters a validator starts with (`HideConfirmed`, `HideEmpty`,
   `HideNoIssues`, `SelectedFieldIds`), over the filters the user last used.
