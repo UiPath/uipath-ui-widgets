@@ -566,6 +566,39 @@ const [save, setSave] = useState<{ validate: boolean } | undefined>(undefined);
 <ValidationStation sdk={sdk} data={data} save={save} />
 ```
 
+### Naming the downloaded document
+
+`showDownloadButton` adds "Download document" to the viewer's menu. `documentName` sets the name of the saved file:
+
+```tsx
+<ValidationStation
+  sdk={sdk}
+  data={data}
+  options={{
+    documentViewerOptions: {
+      documentName: "invoice-0042.pdf",
+      floatingButtonsOptions: { showDownloadButton: true },
+    },
+  }}
+/>
+```
+
+The viewer gets the extension from the document's file type: PDF, PNG, JPEG, TIFF, BMP, GIF or WebP.
+
+| `documentName`        | Saved file (PDF document) |
+| --------------------- | ------------------------- |
+| `invoice-0042.pdf`    | `invoice-0042.pdf`        |
+| `invoice-0042`        | `invoice-0042.pdf`        |
+| `INVOICE.PDF`         | `INVOICE.PDF`             |
+| `invoice.png`         | `invoice.png.pdf`         |
+| `scans/invoice:1.pdf` | `invoice1.pdf`            |
+| not set, or empty     | `document.pdf`            |
+
+- The extension is added only when the name does not end with it. The check ignores case, and accepts `.jpeg` for a JPEG and `.tif` for a TIFF.
+- A different extension stays in the name, as in `invoice.png.pdf`. Pass the base name if you do not know the file type.
+- Folders and the characters `< > : " | ? *` are removed, and so are dots and spaces at the start and the end.
+- For a file type that is not in the list above, the name is used as it is, with no extension added.
+
 ## Hosting the web component
 
 The widgets in this package render the Validation Station **web component**, which ships as a prebuilt Angular bundle in [`@uipath/du-validation-station-wc`](https://www.npmjs.com/package/@uipath/du-validation-station-wc). The bundle is **not** imported by the package — it is loaded at runtime from a URL you host, via [`@uipath/du-utils`](https://www.npmjs.com/package/@uipath/du-utils).
@@ -685,7 +718,9 @@ From 1.0.0:
   `customizationInfo` to keep the modern mode.
 - **`documentViewerOptions.documentName`** names the file "Download document"
   saves, for example `invoice.pdf`. Without it, the file is still
-  `document.<ext>`.
+  `document.<ext>`. See
+  [Naming the downloaded document](#naming-the-downloaded-document) for how the
+  extension is added.
 - **`FeatureCustomization.FieldListFilters`** in `customizationInfo` sets the
   field-list filters a validator starts with (`HideConfirmed`, `HideEmpty`,
   `HideNoIssues`, `SelectedFieldIds`), over the filters the user last used.
@@ -878,6 +913,7 @@ Miss it and nothing renders. See [Hosting the web component](#hosting-the-web-co
 - the build-time `du-assets` / `media` / CSS copy plugin
 - `optimizeDeps.exclude` for `@uipath/du-validation-station-wc`
 - any dev-server middleware that intercepted the component's raw `fetch("styles.css")` by sniffing `Sec-Fetch-Dest`
+
 <!-- /details -->
 
 <!-- details warning: Save callbacks are unified -->
