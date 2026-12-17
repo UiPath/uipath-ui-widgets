@@ -52,24 +52,7 @@ All optional.
 | `emitDtoStateChanges`         | Makes `onExtractionResultChanged` fire on every change                                                                                  |
 | `documentViewerOptions`       | The embedded viewer's configuration, the same object the standalone document viewer takes                                               |
 
-#### Naming the downloaded document
-
-`showDownloadButton` adds "Download document" to the viewer's menu. `documentName` sets the name of the saved file:
-
-```tsx
-<ValidationStation
-  sdk={sdk}
-  data={data}
-  options={{
-    documentViewerOptions: {
-      documentName: "invoice-0042.pdf",
-      floatingButtonsOptions: { showDownloadButton: true },
-    },
-  }}
-/>
-```
-
-The viewer adds the extension of the file type when the name does not end with it. The [Document Viewer README](https://github.com/UiPath/uipath-ui-widgets/tree/develop/packages/document-viewer#naming-the-downloaded-document) gives the rules.
+`documentViewerOptions.documentName` names the file the viewer's "Download document" saves, and `documentViewerOptions.floatingButtonsOptions.showDownloadButton` shows that menu entry. The viewer adds the file type's extension when the name doesn't end with it; the [Document Viewer README](https://github.com/UiPath/uipath-ui-widgets/tree/develop/packages/document-viewer#naming-the-downloaded-document) gives the rules.
 
 ### Commands
 
