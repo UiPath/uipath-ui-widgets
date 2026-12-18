@@ -60,13 +60,12 @@ ConversationalAgentChat
 
 ## Local Robot (UiPath Assistant)
 
-Process tools of a conversational agent can run on the user's own robot through Robot.js (`utils/localRobot.ts`). Only agents whose GET response has `hasLocalRobotTools` load Robot.js (a dynamic import).
+Process tools of a conversational agent can run on the user's own robot through the TS SDK's local robot helper (`enableLocalRobot` from `@uipath/uipath-typescript/local-robot`). The widget doesn't talk to Assistant or Robot.js itself.
 
-1. On agent load, the widget creates a `LocalRobotHandler` but does **not** load Robot.js or check Assistant yet. Robot.js is loaded lazily on first local tool use, so the consent prompt only fires when a process tool is actually invoked — not on agent load. The widget handles `missing-components` itself, so Robot.js doesn't show its "Assistant is required" overlay.
-2. Each exchange sends `metadata.localRobotAvailable: true` optimistically (no upfront check). The server uses this to know the widget supports local execution. If Robot.js can't start the process at tool-call time, the widget falls back via meta event.
-3. A client-side tool call with `metaData.localExecution` runs that process on the robot instead of showing the client-side tool form, and replies with `sendToolCallEnd` (output, error or cancelled).
-4. When it can't start the process there, the widget sends the tool call meta event `{ localExecution: { fallback: true, reason } }`. The tool call stays open and the server's result completes the card.
-5. Stop and unmount stop local jobs still running.
+1. Each session gets a helper, `enableLocalRobot(session, { hasLocalRobotTools })`, with `hasLocalRobotTools` from the agent's GET response. For other agents it does nothing. The widget passes a logger that writes `[local-robot]` messages to the console.
+2. Exchanges start through `helper.startExchange()`: the session uses `echo: false`, so the helper only sees exchanges it starts. It sends `localRobotAvailable: true` when Assistant is running.
+3. The helper runs client-side tool calls that carry `localExecution` on the robot and ends them: output, error, `cancelled`, or `localExecutionUnavailable` when it can't start the process locally (the agent then runs the tool in a separate server tool call, shown like any other). The widget skips the client-side tool form for these calls and completes their card from the helper's `onToolCallEnd` option.
+4. Stop cancels open forms, then calls `helper.endExchange(exchange)`, which cancels the exchange's open local robot calls (stopping their jobs) before ending it. The helper is disposed when the session ends (conversation change or unmount).
 
 ## Event System
 

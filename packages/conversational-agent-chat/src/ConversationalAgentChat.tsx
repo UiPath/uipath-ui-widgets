@@ -50,11 +50,11 @@ import type {
   ToolCallConfirmationValue,
 } from "@uipath/uipath-typescript/conversational-agent";
 import { Traces } from "@uipath/uipath-typescript/traces";
-
-// CAS already returns hasLocalRobotTools on the agent GET response. The field has been added to the
-// TS SDK's RawAgentGetByIdResponse but isn't published yet.
-// TODO: Remove this extension and use AgentGetByIdResponse directly once the SDK publishes.
-type AgentRelease = AgentGetByIdResponse & { hasLocalRobotTools?: boolean };
+import {
+  enableLocalRobot,
+  type LocalRobot,
+  type LocalRobotLogger,
+} from "@uipath/uipath-typescript/local-robot";
 import type { SpanGetResponse } from "@uipath/uipath-typescript/traces";
 import {
   useCallback,
@@ -99,7 +99,6 @@ import {
   getConversationHistoryDisplayItems,
   getFirstRunExperience,
   isFlowAgent,
-  errorMessage,
   mapCitationSource,
   mapExchangesToChatMessages,
   normalizeInput,
@@ -109,12 +108,6 @@ import { getToolCallTraces, mergeToolCallTraceMeta } from "./utils/spanTree";
 import { trackTelemetry } from "./utils/telemetryUtils";
 import { getI18n } from "./i18n";
 import { resolveAgent as fetchAgentRelease } from "./utils/resolveAgent";
-import {
-  hasLocalRobotTools,
-  localExecutionFallbackEvent,
-  LocalRobotHandler,
-  readLocalExecutionRequest,
-} from "./utils/localRobot";
 import FilePreviewer from "./components/FilePreviewer";
 
 // The widget's own i18next instance — never the shared default one, which a
@@ -132,6 +125,13 @@ const EXCHANGES_PAGE_SIZE = 15;
 // `sessionStarted`, so if it never arrives, surface an error instead of
 // leaving the send silently pending.
 const SESSION_START_TIMEOUT_MS = 30_000;
+// The SDK's local robot helper drops its info messages by default; keep them in the console like before.
+const LOCAL_ROBOT_LOGGER: LocalRobotLogger = {
+  info: (message, details) =>
+    console.info(`[local-robot] ${message}`, details ?? ""),
+  warn: (message, details) =>
+    console.warn(`[local-robot] ${message}`, details ?? ""),
+};
 // How long a conversation create can take before we show an error.
 const CONVERSATION_CREATE_TIMEOUT_MS = 30_000;
 // Backend limit on ConversationSchema.label.
@@ -269,9 +269,19 @@ export const ConversationalAgentChat = ({
   const allowedAttachmentsRef = useRef(allowedAttachments);
   const firstRunExperienceRef = useRef(firstRunExperience);
   const initialConversationConsumed = useRef(false);
-  const resolvedAgent = useRef<AgentRelease | null>(null);
-  // Set only for agents with process tools that may run on the user's robot (UiPath Assistant).
-  const localRobotRef = useRef<LocalRobotHandler | null>(null);
+  const resolvedAgent = useRef<AgentGetByIdResponse | null>(null);
+  // The SDK's local robot helper for each session: runs the agent's process tools on the user's robot (UiPath
+  // Assistant). It does nothing for agents without local robot tools.
+  const localRobots = useRef(new WeakMap<SessionStream, LocalRobot>());
+  // Completes the card of a local robot tool call, keyed by tool call id, when the helper reports the end it sent.
+  const localRobotCards = useRef(
+    new Map<string, (endEvent: ToolCallEndEvent) => void>(),
+  );
+  // Client-side tool calls this client still owes an endToolCall for (open forms; the local robot helper tracks
+  // its own), keyed by tool call id, each with a function that cancels it. Stop cancels them before ending the
+  // exchange; otherwise the server gets the exchange end first, drops the late tool-call ends, and the calls stay
+  // open in history.
+  const openClientToolCallsRef = useRef(new Map<string, () => void>());
   const folderIdRef = useRef<number | undefined>(folderId);
   // Read through a ref so a new object from the host doesn't re-run everything
   // that depends on it.
@@ -718,9 +728,9 @@ export const ConversationalAgentChat = ({
               : {};
             const { isClientSideTool, outputSchema } = startEvent;
             // A process tool the server sent to the user's robot, instead of a tool the user answers in a form.
-            const localExecution = isClientSideTool
-              ? readLocalExecutionRequest(startEvent.metaData)
-              : undefined;
+            // The SDK's local robot helper runs and ends it; this only renders its card.
+            const isLocalRobotToolCall =
+              !!isClientSideTool && !!startEvent.localExecution;
 
             pendingToolCalls.set(toolCall.toolCallId, {
               toolName: startEvent.toolName,
@@ -763,88 +773,60 @@ export const ConversationalAgentChat = ({
               pendingToolCalls.delete(toolCall.toolCallId);
             };
 
+            // This client owes the agent exactly one endToolCall for a client-side call; Stop may send it
+            // (cancelled) first, so later results are dropped.
+            let clientToolCallEnded = false;
+            const endClientToolCall = (endEvent: ToolCallEndEvent) => {
+              if (clientToolCallEnded) return false;
+              clientToolCallEnded = true;
+              openClientToolCallsRef.current.delete(toolCall.toolCallId);
+              toolCall.sendToolCallEnd(endEvent);
+              return true;
+            };
+
             toolCall.onToolCallEnd((endEvent: ToolCallEndEvent) => {
+              openClientToolCallsRef.current.delete(toolCall.toolCallId);
+              localRobotCards.current.delete(toolCall.toolCallId);
               completeToolCallSpinner(
                 endEvent.output,
                 endEvent.isError ?? false,
               );
             });
 
-            // Runs the process on the user's robot and replies with its result. When it can't start it there,
-            // asks the server to run it instead: the card keeps spinning until the server's result ends it.
-            // Capture the handler now (at tool call start) — not when the callback fires — so an agent
-            // switch can't route a late tool call event from the old exchange to the new agent's handler.
-            const localRobotForToolCall = localExecution
-              ? localRobotRef.current
-              : null;
-            const runOnLocalRobot = async (
-              request: NonNullable<typeof localExecution>,
-              input: Record<string, unknown>,
-            ) => {
-              const { toolCallId } = toolCall;
-              const localRobot = localRobotForToolCall;
-              console.info(
-                `[local-robot] Running ${startEvent.toolName} (tool call ${toolCallId}) on the local robot`,
-                request,
+            if (isLocalRobotToolCall) {
+              // The helper ends the call itself and reports that end through its onToolCallEnd option.
+              localRobotCards.current.set(toolCall.toolCallId, (endEvent) =>
+                completeToolCallSpinner(
+                  endEvent.output ?? null,
+                  endEvent.isError ?? false,
+                  endEvent.cancelled,
+                ),
               );
-              const result = localRobot
-                ? await localRobot.run(request, input)
-                : ({ kind: "fallback", reason: "robot-unavailable" } as const);
-              console.info(
-                `[local-robot] ${startEvent.toolName} (tool call ${toolCallId}): ${result.kind}`,
-                result,
-              );
-              try {
-                switch (result.kind) {
-                  case "fallback":
-                    toolCall.sendMetaEvent(
-                      localExecutionFallbackEvent(result.reason),
-                    );
-                    break;
-                  case "cancelled":
-                    completeToolCallSpinner(null, false, true);
-                    toolCall.sendToolCallEnd({ cancelled: true });
-                    break;
-                  case "failed":
-                    completeToolCallSpinner(result.error, true);
-                    toolCall.sendToolCallEnd({
-                      output: result.error,
-                      isError: true,
-                    });
-                    break;
-                  case "completed":
-                    completeToolCallSpinner(result.output, false);
-                    toolCall.sendToolCallEnd({
-                      output: (result.output ?? null) as JSONValue,
-                      isError: false,
-                    });
-                    break;
-                }
-              } catch (error) {
-                // The tool call or exchange already ended, e.g. the user pressed Stop.
-                console.warn(
-                  `[local-robot] Couldn't send the result for tool call ${toolCallId}`,
-                  error,
-                );
-              }
-            };
+            }
 
             // Handle client-side tool execution
-            let localRobotStarted = false;
-            toolCall.onExecutingToolCall((event) => {
-              if (!isClientSideTool) return;
-
-              if (localExecution) {
-                if (localRobotStarted) return;
-                localRobotStarted = true;
-                void runOnLocalRobot(
-                  localExecution,
-                  normalizeInput(event?.input ?? startEvent.input ?? {}),
-                );
-                return;
-              }
+            toolCall.onExecutingToolCall(() => {
+              if (!isClientSideTool || isLocalRobotToolCall) return;
 
               const clientSideWidgetId = `client-side-tool-${toolCall.toolCallId}`;
+              const markFormCompleted = () => {
+                const conversation = chatService.getConversation();
+                const messageToUpdate = conversation?.find(
+                  (m) => m.id === clientSideWidgetId,
+                );
+                if (messageToUpdate?.meta) {
+                  messageToUpdate.meta.isCompleted = true;
+                }
+              };
+              const cancelForm = () => {
+                markFormCompleted();
+                completeToolCallSpinner(null, false, true);
+                endClientToolCall({ cancelled: true });
+              };
+              openClientToolCallsRef.current.set(
+                toolCall.toolCallId,
+                cancelForm,
+              );
 
               const outputSchemaObj = (outputSchema ?? {
                 type: "object",
@@ -865,30 +847,15 @@ export const ConversationalAgentChat = ({
                   inputSchema: outputSchemaObj,
                   isCompleted: false,
                   onSubmit: (formData: Record<string, unknown>) => {
-                    const conversation = chatService.getConversation();
-                    const messageToUpdate = conversation?.find(
-                      (m) => m.id === clientSideWidgetId,
-                    );
-                    if (messageToUpdate?.meta) {
-                      messageToUpdate.meta.isCompleted = true;
-                    }
+                    if (clientToolCallEnded) return;
+                    markFormCompleted();
                     completeToolCallSpinner(formData, false);
-                    toolCall.sendToolCallEnd({
+                    endClientToolCall({
                       output: formData,
                       isError: false,
                     });
                   },
-                  onCancel: () => {
-                    const conversation = chatService.getConversation();
-                    const messageToUpdate = conversation?.find(
-                      (m) => m.id === clientSideWidgetId,
-                    );
-                    if (messageToUpdate?.meta) {
-                      messageToUpdate.meta.isCompleted = true;
-                    }
-                    completeToolCallSpinner(null, false, true);
-                    toolCall.sendToolCallEnd({ cancelled: true });
-                  },
+                  onCancel: cancelForm,
                 },
               });
             });
@@ -954,7 +921,7 @@ export const ConversationalAgentChat = ({
   );
 
   const resolveAgent = useCallback(async (): Promise<
-    AgentRelease | undefined
+    AgentGetByIdResponse | undefined
   > => {
     // Only the init run that started this lookup may cache the result.
     const run = initRun.current;
@@ -1108,7 +1075,7 @@ export const ConversationalAgentChat = ({
 
   // Whether load and New Chat create the conversation right away.
   const shouldCreateUpfront = useCallback(
-    (agent: AgentRelease | null | undefined, requiredInputs: boolean) =>
+    (agent: AgentGetByIdResponse | null | undefined, requiredInputs: boolean) =>
       !!agent && !requiredInputs && !readOnly && !isDebugMode,
     [isDebugMode, readOnly],
   );
@@ -1184,6 +1151,19 @@ export const ConversationalAgentChat = ({
     );
     // Set before registering handlers, which check it.
     session.current = sessionHelper;
+    const localRobot = enableLocalRobot(sessionHelper, {
+      hasLocalRobotTools: resolvedAgent.current?.hasLocalRobotTools,
+      logger: LOCAL_ROBOT_LOGGER,
+      onToolCallEnd: (toolCall, endEvent) => {
+        const completeCard = localRobotCards.current.get(toolCall.toolCallId);
+        localRobotCards.current.delete(toolCall.toolCallId);
+        completeCard?.(endEvent);
+      },
+    });
+    const robots = localRobots.current;
+    robots.set(sessionHelper, localRobot);
+    const cards = localRobotCards.current;
+    const openClientToolCalls = openClientToolCallsRef.current;
     // Refresh the sidebar label when the service generates or updates it.
     // Uses this session's conversation id so an old session can't relabel
     // the active one.
@@ -1240,6 +1220,13 @@ export const ConversationalAgentChat = ({
     ready.resolve(sessionHelper);
     return () => {
       clearTimeout(startTimeout);
+      // Cancels its open tool calls and stops their local jobs before the session ends.
+      localRobot.dispose();
+      robots.delete(sessionHelper);
+      // Drop the old session's per-tool-call state so it doesn't leak into the next conversation (the helper has
+      // already completed its cards above).
+      cards.clear();
+      openClientToolCalls.clear();
       try {
         sessionHelper.sendSessionEnd();
       } catch {
@@ -1439,7 +1426,7 @@ export const ConversationalAgentChat = ({
         );
       } catch (err) {
         toast.error(t("error_rename_conversation"), {
-          description: errorMessage(err),
+          description: err instanceof Error ? err.message : String(err),
           toasterId,
         });
       }
@@ -1471,16 +1458,12 @@ export const ConversationalAgentChat = ({
           setSessionAttempt((n) => n + 1);
         }
         const sessionHelper = await sessionReady.current.promise;
-        // Send localRobotAvailable optimistically when the agent has eligible tools. The actual Robot.js
-        // consent prompt fires lazily on the first run(), not here, so the exchange doesn't block on it.
-        // exchangeMetadata() also resets the cancellation flag from a previous Stop.
-        // TODO: Once the TS SDK adds `localRobotAvailable` to `ExchangeStartEvent`, pass it as a
-        // top-level field on `startExchange()` instead of in metadata.
-        const localRobot = localRobotRef.current;
+        // Through the local robot helper, which sends localRobotAvailable when Assistant is running and runs the
+        // local robot tool calls of this exchange. The session uses `echo: false`, so the helper only sees
+        // exchanges it starts.
+        const localRobot = localRobots.current.get(sessionHelper);
         const exchange = localRobot
-          ? sessionHelper.startExchange({
-              metadata: localRobot.exchangeMetadata(),
-            })
+          ? await localRobot.startExchange()
           : sessionHelper.startExchange();
         chatService?.setWaiting(true);
         chatService?.setShowLoading(true);
@@ -1510,10 +1493,11 @@ export const ConversationalAgentChat = ({
       } catch (err) {
         // The user left the conversation this send was waiting on.
         if (err instanceof ConversationReplacedError) return;
+        const errorMessage = err instanceof Error ? err.message : String(err);
         trackTelemetry(TelemetryEvent.SendMessage, TelemetryStatus.Error, {
-          error: errorMessage(err),
+          error: errorMessage,
         });
-        chatService?.setError(t("error_send_message", { errorMessage: errorMessage(err) }));
+        chatService?.setError(t("error_send_message", { errorMessage }));
       }
     },
     [
@@ -1703,11 +1687,12 @@ export const ConversationalAgentChat = ({
           },
         );
       } catch (err) {
+        const errorMessage = err instanceof Error ? err.message : String(err);
         trackTelemetry(TelemetryEvent.OpenConversation, TelemetryStatus.Error, {
           conversationId: id,
-          error: errorMessage(err),
+          error: errorMessage,
         });
-        chatService.setError(t("error_open_conversation", { errorMessage: errorMessage(err) }));
+        chatService.setError(t("error_open_conversation", { errorMessage }));
       }
     },
     [
@@ -1745,9 +1730,10 @@ export const ConversationalAgentChat = ({
       applyTraceSpans(traceSpansRef.current);
     } catch (err) {
       chatService.prependOlderMessages([], true);
+      const errorMessage = err instanceof Error ? err.message : String(err);
       trackTelemetry(TelemetryEvent.OpenConversation, TelemetryStatus.Error, {
         conversationId,
-        error: errorMessage(err),
+        error: errorMessage,
       });
     }
   }, [applyTraceSpans, chatService, fetchExchanges]);
@@ -1759,8 +1745,6 @@ export const ConversationalAgentChat = ({
     resetConversation();
     initialConversationConsumed.current = false;
     resolvedAgent.current = null;
-    localRobotRef.current?.dispose();
-    localRobotRef.current = null;
     setChatService(undefined);
     setShowInputPage(false);
     setError(null);
@@ -1780,11 +1764,6 @@ export const ConversationalAgentChat = ({
         (agentRelease?.appearance as { displayMode?: string } | undefined)
           ?.displayMode ?? "InputsAndOutputs";
       isFlowAgentRef.current = isFlowAgent(agentRelease);
-      // Create the handler so exchanges send localRobotAvailable, but don't load Robot.js yet — the consent
-      // prompt only fires when a local robot tool is actually invoked (lazy init in run()).
-      if (hasLocalRobotTools(agentRelease)) {
-        localRobotRef.current = new LocalRobotHandler();
-      }
       const agentName = agentRelease?.name ?? "";
 
       // In debug mode the agent (and its derived schema) may not be resolvable,
@@ -2096,14 +2075,24 @@ export const ConversationalAgentChat = ({
   const onStopResponse = useCallback(() => {
     if (!chatService) return;
     stopTracePolling(true);
-    // Otherwise local jobs keep running on the user's machine after the response stops.
-    void localRobotRef.current?.stopAll();
+    // End every client-side tool call still open (cancelled) before the exchange end below: the ends go out on the
+    // same socket first, so the server records them instead of dropping them after the exchange has ended.
+    const openClientToolCalls = [...openClientToolCallsRef.current.values()];
+    openClientToolCalls.forEach((cancel) => cancel());
+    const localRobot = session.current
+      ? localRobots.current.get(session.current)
+      : undefined;
     if (activeExchange.current) {
       // Flows own their exchange; a client exchange end strands them. Switching
       // conversations still fires StopResponse.
       if (!isFlowAgentRef.current) {
-        activeExchange.current.sendExchangeEnd();
+        // Cancels the exchange's open local robot tool calls (stopping their jobs), then ends the exchange.
+        if (localRobot) localRobot.endExchange(activeExchange.current);
+        else activeExchange.current.sendExchangeEnd();
         chatService.setError(t("response_stopped_message"), "warn");
+      } else {
+        // The exchange stays open, but local jobs shouldn't keep running on the user's machine.
+        localRobot?.cancelAll();
       }
       activeExchange.current = null;
     }
@@ -2232,8 +2221,6 @@ export const ConversationalAgentChat = ({
       initRun.current += 1;
       initializedFor.current = null;
       pendingCreate.current = null;
-      localRobotRef.current?.dispose();
-      localRobotRef.current = null;
       if (tracePollIntervalRef.current) {
         clearInterval(tracePollIntervalRef.current);
         tracePollIntervalRef.current = null;
