@@ -58,6 +58,15 @@ ConversationalAgentChat
 2. `FeedbackDialog` opens for optional comment.
 3. Submitted via `conversation.exchanges.createFeedback()` with `FeedbackRating.Positive` or `Negative`.
 
+## Local Robot (UiPath Assistant)
+
+Process tools of a conversational agent can run on the user's own robot through the TS SDK's local robot helper (`enableLocalRobot` from `@uipath/uipath-typescript/local-robot`). The widget doesn't talk to Assistant or Robot.js itself.
+
+1. Each session gets a helper, `enableLocalRobot(session, { hasLocalRobotTools })`, with `hasLocalRobotTools` from the agent's GET response. For other agents it does nothing. The widget passes a logger that writes `[local-robot]` messages to the console.
+2. Exchanges start through `helper.startExchange()`: the session uses `echo: false`, so the helper only sees exchanges it starts. It sends `localRobotAvailable: true` when Assistant is running.
+3. The helper runs client-side tool calls that carry `localExecution` on the robot and ends them: output, error, `cancelled`, or `localExecutionUnavailable` when it can't start the process locally (the agent then runs the tool in a separate server tool call, shown like any other). The widget skips the client-side tool form for these calls and completes their card from the helper's `onToolCallEnd` option.
+4. Stop cancels open forms, then calls `helper.endExchange(exchange)`, which cancels the exchange's open local robot calls (stopping their jobs) before ending it. The helper is disposed when the session ends (conversation change or unmount).
+
 ## Event System
 
 All user actions flow through `AutopilotChatService` events:
