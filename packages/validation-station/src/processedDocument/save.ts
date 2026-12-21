@@ -33,9 +33,8 @@ async function recordReview(
  * Records a submitted {@link ProcessedDocument} review, and returns the
  * validated document as `result.processedDocument`: the payload with its
  * `result` replaced by `request.validatedData` and `metadata.hitl.draft:
- * false`. The downstream Flow node reads it from the task completion, so
- * complete the task with that document, verbatim, whatever `success` says —
- * a failed record write does not stop the review from completing.
+ * false`, for completing the task. It is set whatever `success` says, so a
+ * failed record write does not stop the review from completing.
  */
 export async function submitProcessedDocument(
   sdk: UiPath,

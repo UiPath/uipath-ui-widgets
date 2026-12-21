@@ -206,7 +206,7 @@ export interface DuSaveCallbacks {
    *
    * For a `processedDocument`, `result.processedDocument` is the validated
    * document — the payload with its `result` replaced by
-   * `request.validatedData`: complete the task with it, verbatim, whatever
+   * `request.validatedData`, for completing the task. It is set whatever
    * `result.success` says.
    */
   onSubmit?: (
@@ -228,8 +228,7 @@ export interface DuSaveCallbacks {
    *
    * Given `sdk` + `processedDocument`, the widget records the rejection and
    * passes the outcome as `result` (host-side: `reportProcessedDocumentException`).
-   * Otherwise there is no `result` and the host owns it, typically via
-   * `OrchestratorDuModule.submitExceptionReport(...)`.
+   * Otherwise there is no `result` and the host owns it.
    */
   onReportException?: (
     request: IVsSaveExceptionReportRequest,
