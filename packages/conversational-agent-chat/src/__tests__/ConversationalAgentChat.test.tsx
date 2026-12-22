@@ -59,6 +59,7 @@ const createMockChatService = () => {
       conversation.splice(0, conversation.length, ...messages);
     }),
     setPrompt: vi.fn(),
+    getPrompt: vi.fn().mockReturnValue(""),
     stopResponse: vi.fn(),
     clearError: vi.fn(),
     appendOlderHistoryItems: vi.fn(),
@@ -5529,6 +5530,7 @@ describe("ConversationalAgentChat", () => {
     // message/content handler would throw.
     const otherExchange = (exchangeId: string) => ({
       exchangeId,
+      onErrorStart: vi.fn(() => () => {}),
       onExchangeEnd: vi.fn(() => () => {}),
     });
     const startOther = (
@@ -6332,6 +6334,325 @@ describe("ConversationalAgentChat", () => {
 
       expect(own.onExchangeEnd).toHaveBeenCalledTimes(1);
       expect(mockExchangesGetById).not.toHaveBeenCalled();
+    });
+
+    describe("reverted exchange", () => {
+      const reverted = {
+        errorId: "err-1",
+        message: "Request refused",
+        details: { exchangeReverted: true },
+      };
+      const attachments = [
+        { name: "a.txt", type: "text/plain", content: { binary: [97] } },
+      ];
+      const sendOwn = async (id = "req-1", files: any[] = []) => {
+        mockChatService.getConversation().push({ id, role: "user" });
+        await act(async () =>
+          handler("request")({ id, content: "Hi", attachments: files }),
+        );
+        lastExchange.exchangeId = `ex-${id}`;
+        return lastExchange;
+      };
+      const fail = async (exchange: any, error: any = reverted) => {
+        await act(async () => exchange.onErrorStart.mock.calls[0][0](error));
+      };
+      const toolCall = (toolCallId: string, startEvent?: any) => {
+        const call = {
+          toolCallId,
+          get startEvent() {
+            if (!startEvent) throw new Error("no start event");
+            return startEvent;
+          },
+          end: vi.fn(),
+          onToolCallEnd: vi.fn((onEnd: any) => {
+            call.end.mockImplementation(onEnd);
+          }),
+          onExecutingToolCall: vi.fn(),
+          sendToolCallConfirm: vi.fn(),
+        };
+        return call;
+      };
+      // Streams a reply: an unfinished text, a finished tool call and one
+      // waiting for confirmation.
+      const reply = (exchange: any) => {
+        let startToolCall: any;
+        const onMessage = exchange.onMessageStart.mock.calls[0][0];
+        act(() => {
+          onMessage(
+            createMockMessage({
+              messageId: "a-1",
+              onToolCallStart: vi.fn((onStart: any) => {
+                startToolCall = onStart;
+              }),
+              onContentPartStart: vi.fn((onPart: any) =>
+                onPart({
+                  startEvent: { mimeType: "text/plain" },
+                  onChunk: (onChunk: any) => onChunk({ data: "Working" }),
+                  onContentPartEnd: vi.fn(),
+                }),
+              ),
+            }),
+          );
+        });
+        const done = toolCall("tool-1", { toolName: "search" });
+        act(() => {
+          startToolCall(done);
+          done.end({ output: "first" });
+          startToolCall(
+            toolCall("tool-2", {
+              toolName: "send",
+              requireConfirmation: true,
+            }),
+          );
+        });
+        return { onMessage, startToolCall };
+      };
+      const item = (id: string) =>
+        mockChatService.getConversation().find((m: any) => m.id === id);
+
+      it("removes the exchange and gives the message back", async () => {
+        await setup();
+        mockChatService.getConversation().push({ id: "old", role: "user" });
+        const exchange = await sendOwn("req-1", attachments);
+        reply(exchange);
+        expect(ids()).toEqual([
+          "old",
+          "req-1",
+          "a-1",
+          "tool-1",
+          "confirmation-tool-2",
+        ]);
+        mockChatService.setShowLoading.mockClear();
+        mockChatService.setWaiting.mockClear();
+
+        await fail(exchange);
+
+        expect(ids()).toEqual(["old"]);
+        // The unfinished reply is closed, so Apollo leaves its streaming state.
+        expect(mockChatService.sendResponse).toHaveBeenCalledWith(
+          expect.objectContaining({ id: "a-1", stream: false, done: true }),
+        );
+        expect(mockChatService.setShowLoading).toHaveBeenCalledWith(false);
+        expect(mockChatService.setWaiting).toHaveBeenCalledWith(false);
+        expect(mockChatService.setPrompt).toHaveBeenLastCalledWith({
+          content: "Hi",
+          attachments,
+        });
+        expect(mockChatService.setError).toHaveBeenLastCalledWith(
+          "Request refused",
+          "warn",
+        );
+        expect(exchange.sendExchangeEnd).not.toHaveBeenCalled();
+        expect(mockChatService.stopResponse).not.toHaveBeenCalled();
+      });
+
+      it("keeps what the user has typed since", async () => {
+        await setup();
+        const exchange = await sendOwn();
+        mockChatService.getPrompt.mockReturnValue("next question");
+        mockChatService.setPrompt.mockClear();
+
+        await fail(exchange);
+
+        expect(ids()).toEqual([]);
+        expect(mockChatService.setPrompt).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        undefined,
+        "exchangeReverted",
+        { exchangeReverted: false },
+        { exchangeReverted: "true" },
+      ])("only shows the error when details is %j", async (details) => {
+        await setup();
+        const exchange = await sendOwn();
+        reply(exchange);
+        const before = ids();
+        mockChatService.setPrompt.mockClear();
+        mockChatService.setShowLoading.mockClear();
+
+        await fail(exchange, { ...reverted, details });
+
+        expect(ids()).toEqual(before);
+        expect(mockChatService.setPrompt).not.toHaveBeenCalled();
+        expect(mockChatService.setShowLoading).not.toHaveBeenCalled();
+        expect(mockChatService.setError).toHaveBeenLastCalledWith(
+          "Request refused",
+        );
+      });
+
+      it("goes back to having no messages, even if the exchange then ends", async () => {
+        render(
+          <ConversationalAgentChat
+            {...defaultProps}
+            isDebugMode
+            evaluationSets={[{ id: "s", name: "Set" }]}
+          />,
+        );
+        await waitFor(() => expect(handler("request")).toBeTruthy(), {
+          timeout: 3000,
+        });
+        // Not in act: in debug mode the send waits for effects to create the
+        // session.
+        void handler("request")({
+          id: "req-1",
+          content: "Hi",
+          attachments: [],
+        });
+        await waitFor(() => expect(lastExchange).toBeTruthy());
+        const exchange = lastExchange;
+        exchange.exchangeId = "ex-req-1";
+        const addToEval = () =>
+          (mockChatService.setCustomHeaderActions.mock.calls.at(-1) as any)[0];
+        expect(addToEval()[0].disabled).toBe(false);
+
+        await fail(exchange);
+        act(() => exchange.onExchangeEnd.mock.calls[0][0]());
+
+        expect(addToEval()[0].disabled).toBe(true);
+      });
+
+      it("sends the uploaded files again without uploading them twice", async () => {
+        await setup();
+        await act(async () =>
+          handler("setAttachments")({ added: attachments }),
+        );
+        const exchange = await sendOwn("req-1", attachments);
+        await fail(exchange);
+        const restored = mockChatService.setPrompt.mock.lastCall![0];
+        mockMessageBuilder.startContentPart.mockClear();
+
+        // Apollo reports restored files as added.
+        await act(async () =>
+          handler("setAttachments")({ added: restored.attachments }),
+        );
+        await sendOwn("req-2", restored.attachments);
+
+        expect(mockUploadAttachment).toHaveBeenCalledTimes(1);
+        expect(mockMessageBuilder.startContentPart).toHaveBeenCalledWith(
+          expect.objectContaining({
+            externalValue: { uri: "file://test.txt" },
+          }),
+        );
+      });
+
+      it("leaves the next conversation alone", async () => {
+        await setup();
+        const exchange = await sendOwn();
+        await act(async () => handler("newChat")());
+        mockConversationGetById.mockClear();
+        await openConversation("conv-1");
+        const before = ids();
+        mockChatService.setPrompt.mockClear();
+        mockChatService.setError.mockClear();
+
+        await fail(exchange);
+
+        expect(ids()).toEqual(before);
+        expect(mockChatService.setPrompt).not.toHaveBeenCalled();
+        expect(mockChatService.setError).not.toHaveBeenCalled();
+      });
+
+      it("keeps loading for the send made after stopping it", async () => {
+        await setup();
+        const first = await sendOwn("req-1");
+        act(() => handler("stopResponse")());
+        await sendOwn("req-2");
+        mockChatService.setShowLoading.mockClear();
+
+        await fail(first);
+
+        expect(ids()).toEqual(["req-2"]);
+        expect(mockChatService.setShowLoading).not.toHaveBeenCalled();
+      });
+
+      describe("started elsewhere", () => {
+        const openWithExchange = async () => {
+          await setup();
+          mockExchangesGetAll.mockResolvedValueOnce({
+            items: [
+              serverExchange("ex-old", [message("m-old", "user")]),
+              serverExchange("ex-other", [
+                message("u-other", "user"),
+                message("a-other"),
+              ]),
+            ],
+            nextCursor: undefined,
+            hasNextPage: false,
+          });
+          await openConversation("conv-1");
+          mockChatService.setPrompt.mockClear();
+          mockChatService.setShowLoading.mockClear();
+          mockChatService.setError.mockClear();
+          return startOther("ex-other");
+        };
+
+        it("removes it and warns, without touching the input", async () => {
+          const exchange = await openWithExchange();
+
+          await fail(exchange);
+          await endOther(exchange);
+
+          expect(ids()).toEqual(["m-old"]);
+          expect(mockChatService.setError).toHaveBeenCalledWith(
+            "Request refused",
+            "warn",
+          );
+          expect(mockChatService.setPrompt).not.toHaveBeenCalled();
+          expect(mockChatService.setShowLoading).not.toHaveBeenCalled();
+          expect(mockExchangesGetById).not.toHaveBeenCalled();
+        });
+
+        it("ignores an error that didn't revert it", async () => {
+          const exchange = await openWithExchange();
+
+          await fail(exchange, { ...reverted, details: undefined });
+
+          expect(ids()).toEqual(["m-old", "u-other", "a-other"]);
+          expect(mockChatService.setError).not.toHaveBeenCalled();
+        });
+      });
+
+      describe("a repeated tool call end", () => {
+        const replacement = { output: "replaced", isError: true };
+
+        it("replaces the result while the message is open", async () => {
+          await setup();
+          const { startToolCall } = reply(await sendOwn());
+          const again = toolCall("tool-1");
+
+          act(() => {
+            startToolCall(again);
+            again.end(replacement);
+          });
+
+          expect(item("tool-1").meta).toMatchObject({
+            ...replacement,
+            toolName: "search",
+          });
+        });
+
+        it("replaces the result after the message has ended", async () => {
+          await setup();
+          const { onMessage } = reply(await sendOwn());
+          const again = toolCall("tool-1");
+
+          act(() =>
+            onMessage({
+              messageId: "a-1",
+              get startEvent() {
+                throw new Error("no start event");
+              },
+              onToolCallStart: (onStart: any) => {
+                onStart(again);
+                again.end(replacement);
+              },
+            }),
+          );
+
+          expect(item("tool-1").meta).toMatchObject(replacement);
+        });
+      });
     });
   });
 });

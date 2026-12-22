@@ -111,6 +111,7 @@ import FilePreviewer from "./components/FilePreviewer";
 const i18n = getI18n();
 
 const TOOL_CONFIRMATION_WIDGET_ID_PREFIX = "confirmation-";
+const CLIENT_SIDE_TOOL_ID_PREFIX = "client-side-tool-";
 const CONNECTION_READINESS_CARD = "cas-connection-readiness";
 const CONNECTION_READINESS_CARD_ID = "connection-readiness-card";
 // Exchanges per page when lazily loading a conversation's history. Pages are
@@ -153,6 +154,13 @@ function createDeferred<T>(): Deferred<T> {
   promise.catch(() => {});
   return { promise, resolve, reject };
 }
+
+// The service removed the exchange from the conversation.
+const isExchangeReverted = (details: JSONValue | undefined) =>
+  typeof details === "object" &&
+  details !== null &&
+  !Array.isArray(details) &&
+  details.exchangeReverted === true;
 
 const hasRequiredInputs = (schema: InputSchema | null | undefined) =>
   (schema?.required?.length ?? 0) > 0;
@@ -520,19 +528,98 @@ export const ConversationalAgentChat = ({
     sentToolCallMetaJsonRef.current = new Map();
   }, [stopTracePolling]);
 
+  // Takes a reverted exchange off the screen. `itemIds` are items of it that
+  // don't carry its exchange id.
+  const removeExchange = useCallback(
+    (exchangeId: string, itemIds?: Set<string>) => {
+      const chat = chatServiceRef.current;
+      if (!chat) return;
+      const isRemoved = (m: AutopilotChatMessage) =>
+        m.meta?.exchangeId === exchangeId || !!itemIds?.has(m.id);
+      // Apollo blocks new sends until a streaming reply is done.
+      for (const m of (chat.getConversation() ?? []).filter(isRemoved)) {
+        if (m.stream && !m.done) {
+          chat.sendResponse({ ...m, stream: false, done: true });
+        }
+      }
+      const remaining = (chat.getConversation() ?? []).filter(
+        (m) => !isRemoved(m),
+      );
+      chat.setConversation(remaining);
+      setHasMessages(
+        remaining.some((m) => m.id !== CONNECTION_READINESS_CARD_ID),
+      );
+    },
+    [],
+  );
+
   const setupExchangeHandlers = useCallback(
-    (exchange: ExchangeStream) => {
+    (exchange: ExchangeStream, request: AutopilotChatMessage) => {
       if (!chatService) return;
+
+      const conversationId = activeConversationRef.current?.id;
+      let reverted = false;
+      const itemIds = new Set([request.id]);
+      const messageIds = new Set<string>();
+      const endedToolCallIds = new Set<string>();
+
+      // A repeated end replaces the result of a tool call that already ended.
+      // The SDK delivers it without the start event.
+      const replaceToolCallResult = (toolCall: ToolCallStream) => {
+        toolCall.onToolCallEnd(({ output, isError }: ToolCallEndEvent) => {
+          const card = chatService
+            .getConversation()
+            ?.find((m) => m.id === toolCall.toolCallId);
+          if (!card) return;
+          sentToolCallMetaJsonRef.current.delete(toolCall.toolCallId);
+          chatService.sendResponse({
+            ...card,
+            meta: { ...card.meta, output, isError: isError ?? false },
+          });
+        });
+      };
 
       exchange.onErrorStart((error: ErrorStartHandlerArgs) => {
         trackTelemetry(TelemetryEvent.SendMessage, TelemetryStatus.Error, {
           error: error.message,
         });
-        chatService.setError(error.message || t("error_generic"));
+        if (!isExchangeReverted(error.details)) {
+          chatService.setError(error.message || t("error_generic"));
+          return;
+        }
+        reverted = true;
+        // Nothing of it is on screen if the user left the conversation.
+        if (activeConversationRef.current?.id !== conversationId) return;
+        // A stopped exchange can fail after the next send started.
+        if (!activeExchange.current || activeExchange.current === exchange) {
+          stopTracePolling(false);
+          ownTurnRequestId.current = null;
+          activeExchange.current = null;
+          chatService.sendOutputStreamEvent({ turnComplete: true });
+          chatService.setShowLoading(false);
+          chatService.setWaiting(false);
+        }
+        removeExchange(exchange.exchangeId, itemIds);
+        const prompt = chatService.getPrompt();
+        const draft = typeof prompt === "string" ? prompt : prompt?.content;
+        if (!draft?.trim()) {
+          chatService.setPrompt({
+            content: request.content,
+            attachments: request.attachments,
+          });
+        }
+        chatService.setError(error.message || t("error_generic"), "warn");
       });
 
       exchange.onMessageStart((message: MessageStream) => {
+        // A result replaced after its message ended reopens the message,
+        // without a start event.
+        if (messageIds.has(message.messageId)) {
+          message.onToolCallStart(replaceToolCallResult);
+          return;
+        }
         if (message.startEvent.role === "assistant") {
+          messageIds.add(message.messageId);
           if (toolDisplayModeRef.current === "FullTrace") {
             startTracePolling();
             message.onMessageEnd(() => stopTracePolling(true));
@@ -698,6 +785,16 @@ export const ConversationalAgentChat = ({
           };
 
           message.onToolCallStart((toolCall: ToolCallStream) => {
+            if (endedToolCallIds.has(toolCall.toolCallId)) {
+              replaceToolCallResult(toolCall);
+              return;
+            }
+            itemIds
+              .add(toolCall.toolCallId)
+              .add(
+                `${TOOL_CONFIRMATION_WIDGET_ID_PREFIX}${toolCall.toolCallId}`,
+              )
+              .add(`${CLIENT_SIDE_TOOL_ID_PREFIX}${toolCall.toolCallId}`);
             const startEvent = toolCall.startEvent;
             const startTimeIso = new Date().toISOString();
             const toolInput = startEvent.input
@@ -744,6 +841,7 @@ export const ConversationalAgentChat = ({
                 }),
               });
               pendingToolCalls.delete(toolCall.toolCallId);
+              endedToolCallIds.add(toolCall.toolCallId);
             };
 
             toolCall.onToolCallEnd((endEvent: ToolCallEndEvent) => {
@@ -757,7 +855,7 @@ export const ConversationalAgentChat = ({
             toolCall.onExecutingToolCall(() => {
               if (!isClientSideTool) return;
 
-              const clientSideWidgetId = `client-side-tool-${toolCall.toolCallId}`;
+              const clientSideWidgetId = `${CLIENT_SIDE_TOOL_ID_PREFIX}${toolCall.toolCallId}`;
 
               const outputSchemaObj = (outputSchema ?? {
                 type: "object",
@@ -840,6 +938,7 @@ export const ConversationalAgentChat = ({
       });
 
       exchange.onExchangeEnd(() => {
+        if (reverted) return;
         stopTracePolling(true);
         // A stopped exchange can end after the next send started; that turn
         // stays active and its request keeps its place.
@@ -853,7 +952,7 @@ export const ConversationalAgentChat = ({
         setHasMessages(true);
       });
     },
-    [chatService, startTracePolling, stopTracePolling, t],
+    [chatService, removeExchange, startTracePolling, stopTracePolling, t],
   );
 
   // Makes `conversation` the active one (or none). Anything still waiting on
@@ -1166,6 +1265,17 @@ export const ConversationalAgentChat = ({
     [fetchAndApplyTrace],
   );
 
+  // A reverted exchange this tab didn't start: drop it, and say why.
+  const applyRevertedExchange = useCallback(
+    async (exchangeId: string, message: string, isCurrent: () => boolean) => {
+      // A history still loading may include it.
+      if (!(await transcriptReady.current) || !isCurrent()) return;
+      removeExchange(exchangeId);
+      chatServiceRef.current?.setError(message || t("error_generic"), "warn");
+    },
+    [removeExchange, t],
+  );
+
   // Read by the session handlers, so a locale change or a new callback doesn't
   // restart the session.
   const sessionCallbacksRef = useRef({
@@ -1173,6 +1283,7 @@ export const ConversationalAgentChat = ({
     setConversationHistory,
     fetchExchange,
     applyEndedExchange,
+    applyRevertedExchange,
     t,
   });
   useLayoutEffect(() => {
@@ -1181,6 +1292,7 @@ export const ConversationalAgentChat = ({
       setConversationHistory,
       fetchExchange,
       applyEndedExchange,
+      applyRevertedExchange,
       t,
     };
   }, [
@@ -1188,6 +1300,7 @@ export const ConversationalAgentChat = ({
     setConversationHistory,
     fetchExchange,
     applyEndedExchange,
+    applyRevertedExchange,
     t,
   ]);
 
@@ -1261,6 +1374,15 @@ export const ConversationalAgentChat = ({
       }
       otherExchanges.add(exchangeId);
       let ended = false;
+      exchange.onErrorStart(({ message, details }) => {
+        if (!isExchangeReverted(details)) return;
+        ended = true; // Nothing left to fetch.
+        void sessionCallbacksRef.current.applyRevertedExchange(
+          exchangeId,
+          message,
+          isCurrent,
+        );
+      });
       exchange.onExchangeEnd(() => {
         if (ended) return; // CAS may repeat the end
         ended = true;
@@ -1545,7 +1667,7 @@ export const ConversationalAgentChat = ({
         chatService?.setWaiting(true);
         chatService?.setShowLoading(true);
         activeExchange.current = exchange;
-        setupExchangeHandlers(exchange);
+        setupExchangeHandlers(exchange, data);
         const message = exchange.startMessage({});
         await message.sendContentPart({
           mimeType: "text/plain",
