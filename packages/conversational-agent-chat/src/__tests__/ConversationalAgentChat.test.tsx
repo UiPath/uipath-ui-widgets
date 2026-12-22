@@ -6356,13 +6356,10 @@ describe("ConversationalAgentChat", () => {
       const fail = async (exchange: any, error: any = reverted) => {
         await act(async () => exchange.onErrorStart.mock.calls[0][0](error));
       };
-      const toolCall = (toolCallId: string, startEvent?: any) => {
+      const toolCall = (toolCallId: string, startEvent: any) => {
         const call = {
           toolCallId,
-          get startEvent() {
-            if (!startEvent) throw new Error("no start event");
-            return startEvent;
-          },
+          startEvent,
           end: vi.fn(),
           onToolCallEnd: vi.fn((onEnd: any) => {
             call.end.mockImplementation(onEnd);
@@ -6405,10 +6402,7 @@ describe("ConversationalAgentChat", () => {
             }),
           );
         });
-        return { onMessage, startToolCall };
       };
-      const item = (id: string) =>
-        mockChatService.getConversation().find((m: any) => m.id === id);
 
       it("removes the exchange and gives the message back", async () => {
         await setup();
@@ -6610,47 +6604,6 @@ describe("ConversationalAgentChat", () => {
 
           expect(ids()).toEqual(["m-old", "u-other", "a-other"]);
           expect(mockChatService.setError).not.toHaveBeenCalled();
-        });
-      });
-
-      describe("a repeated tool call end", () => {
-        const replacement = { output: "replaced", isError: true };
-
-        it("replaces the result while the message is open", async () => {
-          await setup();
-          const { startToolCall } = reply(await sendOwn());
-          const again = toolCall("tool-1");
-
-          act(() => {
-            startToolCall(again);
-            again.end(replacement);
-          });
-
-          expect(item("tool-1").meta).toMatchObject({
-            ...replacement,
-            toolName: "search",
-          });
-        });
-
-        it("replaces the result after the message has ended", async () => {
-          await setup();
-          const { onMessage } = reply(await sendOwn());
-          const again = toolCall("tool-1");
-
-          act(() =>
-            onMessage({
-              messageId: "a-1",
-              get startEvent() {
-                throw new Error("no start event");
-              },
-              onToolCallStart: (onStart: any) => {
-                onStart(again);
-                again.end(replacement);
-              },
-            }),
-          );
-
-          expect(item("tool-1").meta).toMatchObject(replacement);
         });
       });
     });

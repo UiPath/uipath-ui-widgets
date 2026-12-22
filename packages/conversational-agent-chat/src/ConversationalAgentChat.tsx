@@ -560,24 +560,6 @@ export const ConversationalAgentChat = ({
       const conversationId = activeConversationRef.current?.id;
       let reverted = false;
       const itemIds = new Set([request.id]);
-      const messageIds = new Set<string>();
-      const endedToolCallIds = new Set<string>();
-
-      // A repeated end replaces the result of a tool call that already ended.
-      // The SDK delivers it without the start event.
-      const replaceToolCallResult = (toolCall: ToolCallStream) => {
-        toolCall.onToolCallEnd(({ output, isError }: ToolCallEndEvent) => {
-          const card = chatService
-            .getConversation()
-            ?.find((m) => m.id === toolCall.toolCallId);
-          if (!card) return;
-          sentToolCallMetaJsonRef.current.delete(toolCall.toolCallId);
-          chatService.sendResponse({
-            ...card,
-            meta: { ...card.meta, output, isError: isError ?? false },
-          });
-        });
-      };
 
       exchange.onErrorStart((error: ErrorStartHandlerArgs) => {
         trackTelemetry(TelemetryEvent.SendMessage, TelemetryStatus.Error, {
@@ -612,14 +594,7 @@ export const ConversationalAgentChat = ({
       });
 
       exchange.onMessageStart((message: MessageStream) => {
-        // A result replaced after its message ended reopens the message,
-        // without a start event.
-        if (messageIds.has(message.messageId)) {
-          message.onToolCallStart(replaceToolCallResult);
-          return;
-        }
         if (message.startEvent.role === "assistant") {
-          messageIds.add(message.messageId);
           if (toolDisplayModeRef.current === "FullTrace") {
             startTracePolling();
             message.onMessageEnd(() => stopTracePolling(true));
@@ -785,10 +760,6 @@ export const ConversationalAgentChat = ({
           };
 
           message.onToolCallStart((toolCall: ToolCallStream) => {
-            if (endedToolCallIds.has(toolCall.toolCallId)) {
-              replaceToolCallResult(toolCall);
-              return;
-            }
             itemIds
               .add(toolCall.toolCallId)
               .add(
@@ -841,7 +812,6 @@ export const ConversationalAgentChat = ({
                 }),
               });
               pendingToolCalls.delete(toolCall.toolCallId);
-              endedToolCallIds.add(toolCall.toolCallId);
             };
 
             toolCall.onToolCallEnd((endEvent: ToolCallEndEvent) => {
