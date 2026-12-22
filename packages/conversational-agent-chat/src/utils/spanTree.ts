@@ -103,8 +103,12 @@ export function getToolCallTraces(spans: SpanGetResponse[]): ToolCallTrace[] {
     if (typeof toolCallId !== "string") continue;
 
     // Root the tree at the runtime tool call span once it exists; until then
-    // fall back to the conversation span on its own.
-    const runtimeSpan = runtimeToolCallSpans.get(toolCallId);
+    // fall back to the conversation span on its own. While the trace is marked
+    // hidden, the runtime spans have content the user must not see.
+    const runtimeSpan =
+      attributes.traceHidden === true
+        ? undefined
+        : runtimeToolCallSpans.get(toolCallId);
     traces.push({
       toolCallId,
       attributes,

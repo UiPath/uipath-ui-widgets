@@ -4184,6 +4184,78 @@ describe("ConversationalAgentChat", () => {
       });
     });
 
+    describe("when the trace of a tool call is hidden", () => {
+      const secret = "jane@example.com";
+      const integrationSpan = {
+        id: "integration-span",
+        parentId: "runtime-tool-span",
+        name: "Web Search",
+        spanType: "integrationTool",
+        startTime: "2026-01-01T00:00:03.000Z",
+        endTime: "2026-01-01T00:00:04.000Z",
+        status: "Ok",
+        attributes: { output: secret },
+      };
+      const spansWith = (conversationAttributes: Record<string, unknown>) => {
+        const [conversationSpan, runtimeSpan] = traceSpans;
+        return [
+          {
+            ...conversationSpan,
+            attributes: {
+              ...conversationSpan.attributes,
+              ...conversationAttributes,
+            },
+          },
+          {
+            ...runtimeSpan,
+            attributes: { ...runtimeSpan.attributes, output: secret },
+          },
+          integrationSpan,
+        ];
+      };
+
+      it("in FullTrace, shows only what the conversation says about the call", async () => {
+        mockAgentWithDisplayMode("FullTrace");
+        mockTracesGetById.mockResolvedValue(
+          spansWith({ output: "Blocked", isError: true, traceHidden: true }),
+        );
+        await startToolCallMessage();
+        await waitFor(() => expect(traceResponses()).toHaveLength(1));
+
+        expect(traceResponses()[0].meta).toMatchObject({
+          output: "Blocked",
+          isError: true,
+          span: { key: "conv-tool-span", children: [] },
+        });
+        expect(JSON.stringify(toolCallResponses())).not.toContain(secret);
+      });
+
+      it("in FullTrace, shows the span tree once the trace is no longer hidden, and removes it when it is hidden again", async () => {
+        mockAgentWithDisplayMode("FullTrace");
+        mockTracesGetById.mockResolvedValue(spansWith({ traceHidden: true }));
+        await startToolCallMessage();
+        const lastSpan = () => traceResponses().at(-1)?.meta.span;
+        await waitFor(() => expect(lastSpan()?.key).toBe("conv-tool-span"));
+
+        mockTracesGetById.mockResolvedValue(spansWith({ output: "Found" }));
+        await waitFor(() => expect(lastSpan()?.key).toBe("runtime-tool-span"), {
+          timeout: 3000,
+        });
+        expect(lastSpan().children).toHaveLength(1);
+
+        mockChatService.getConversation.mockReturnValue([
+          traceResponses().at(-1),
+        ]);
+        mockTracesGetById.mockResolvedValue(
+          spansWith({ output: "Blocked", isError: true, traceHidden: true }),
+        );
+        await waitFor(() => expect(lastSpan()?.key).toBe("conv-tool-span"), {
+          timeout: 3000,
+        });
+        expect(JSON.stringify(traceResponses().at(-1))).not.toContain(secret);
+      });
+    });
+
     it("in FullTrace, stops polling on message end with one final fetch and skips unchanged tool calls", async () => {
       mockAgentWithDisplayMode("FullTrace");
       mockTracesGetById.mockResolvedValue(traceSpans);
