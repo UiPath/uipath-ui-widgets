@@ -277,15 +277,16 @@ export const ConversationalAgentChat = ({
   // The SDK's local robot helper for each session: runs the agent's process tools on the user's robot (UiPath
   // Assistant). It does nothing for agents without local robot tools.
   const localRobots = useRef(new WeakMap<SessionStream, LocalRobot>());
-  // Completes the card of a local robot tool call, keyed by tool call id, when the helper reports the end it sent.
+  // Completes the card of a local robot tool call when the helper reports the end it sent. Both maps here are keyed
+  // by the tool call's stream, not its id: the protocol only makes a tool call id unique within its message.
   const localRobotCards = useRef(
-    new Map<string, (endEvent: ToolCallEndEvent) => void>(),
+    new Map<ToolCallStream, (endEvent: ToolCallEndEvent) => void>(),
   );
   // Client-side tool calls this client still owes an endToolCall for (open forms; the local robot helper tracks
-  // its own), keyed by tool call id, each with a function that cancels it. Stop cancels them before ending the
+  // its own), each with a function that cancels it. Stop cancels them before ending the
   // exchange; otherwise the server gets the exchange end first, drops the late tool-call ends, and the calls stay
   // open in history.
-  const openClientToolCallsRef = useRef(new Map<string, () => void>());
+  const openClientToolCallsRef = useRef(new Map<ToolCallStream, () => void>());
   const folderIdRef = useRef<number | undefined>(folderId);
   // Read through a ref so a new object from the host doesn't re-run everything
   // that depends on it.
@@ -790,14 +791,14 @@ export const ConversationalAgentChat = ({
             const endClientToolCall = (endEvent: ToolCallEndEvent) => {
               if (clientToolCallEnded) return false;
               clientToolCallEnded = true;
-              openClientToolCallsRef.current.delete(toolCall.toolCallId);
+              openClientToolCallsRef.current.delete(toolCall);
               toolCall.sendToolCallEnd(endEvent);
               return true;
             };
 
             toolCall.onToolCallEnd((endEvent: ToolCallEndEvent) => {
-              openClientToolCallsRef.current.delete(toolCall.toolCallId);
-              localRobotCards.current.delete(toolCall.toolCallId);
+              openClientToolCallsRef.current.delete(toolCall);
+              localRobotCards.current.delete(toolCall);
               completeToolCallSpinner(
                 endEvent.output,
                 endEvent.isError ?? false,
@@ -806,7 +807,7 @@ export const ConversationalAgentChat = ({
 
             if (isLocalRobotToolCall) {
               // The helper ends the call itself and reports that end through its onToolCallEnd option.
-              localRobotCards.current.set(toolCall.toolCallId, (endEvent) =>
+              localRobotCards.current.set(toolCall, (endEvent) =>
                 completeToolCallSpinner(
                   endEvent.output ?? null,
                   endEvent.isError ?? false,
@@ -834,10 +835,7 @@ export const ConversationalAgentChat = ({
                 completeToolCallSpinner(null, false, true);
                 endClientToolCall({ cancelled: true });
               };
-              openClientToolCallsRef.current.set(
-                toolCall.toolCallId,
-                cancelForm,
-              );
+              openClientToolCallsRef.current.set(toolCall, cancelForm);
 
               const outputSchemaObj = (outputSchema ?? {
                 type: "object",
@@ -1284,8 +1282,8 @@ export const ConversationalAgentChat = ({
       hasLocalRobotTools: resolvedAgent.current?.hasLocalRobotTools,
       logger: LOCAL_ROBOT_LOGGER,
       onToolCallEnd: (toolCall, endEvent) => {
-        const completeCard = localRobotCards.current.get(toolCall.toolCallId);
-        localRobotCards.current.delete(toolCall.toolCallId);
+        const completeCard = localRobotCards.current.get(toolCall);
+        localRobotCards.current.delete(toolCall);
         completeCard?.(endEvent);
       },
     });
