@@ -52,7 +52,7 @@
     "@uipath/ui-widgets-multi-file-upload": "file:./packages/multi-file-upload/dist",
     "@uipath/ui-widgets-pdf-viewer": "file:./packages/pdf-viewer/dist",
     "@uipath/ui-widgets-validation-station": "file:./packages/validation-station/dist",
-    "@uipath/uipath-typescript": "^1.8.3",
+    "@uipath/uipath-typescript": "^1.8.9",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "socket.io-client": "^4.8.3"
@@ -91,7 +91,7 @@
     "storybook": "^10.2.8",
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.46.4",
-    "vite": "^7.3.1",
+    "vite": "^7.3.8",
     "vitest": "^4.0.18"
   },
   "optionalDependencies": {
