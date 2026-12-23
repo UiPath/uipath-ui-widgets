@@ -2,6 +2,8 @@
 "@uipath/ui-widgets-conversational-agent-chat": minor
 ---
 
-Run an agent's RPA process tools on the user's own robot (UiPath Assistant) through Robot.js, falling back to the server when the widget can't run them there.
+Run a conversational agent's process tools on the user's own robot (UiPath Assistant), with the server as the fallback.
 
-Only agents whose GET response has `hasLocalRobotTools` use this path. Robot.js is loaded lazily on first local tool use (not on agent load), so the consent prompt only fires when needed. Each exchange sends `localRobotAvailable: true` optimistically, and the widget runs process tool calls the server sends with `metaData.localExecution`, stopping local jobs on Stop. When it can't start a process, it sends a tool call meta event so the server runs it instead, and the tool call card stays open for the server's result.
+The widget uses the TS SDK's local robot helper (`enableLocalRobot` from `@uipath/uipath-typescript/local-robot`, which needs the SDK release that adds that subpath). Only agents whose GET response has `hasLocalRobotTools` use it. Each exchange starts through the helper, which sends `localRobotAvailable: true` when Assistant is running. For tool calls the server sends with `localExecution`, the helper runs the process on the robot and ends the call; the widget skips the client-side tool form and completes the call's card from the end the helper reports. When the process can't start locally, the call ends with `localExecutionUnavailable` and an error card, and the server runs the tool in a separate tool call with its own card.
+
+Stop cancels the active exchange's open client-side tool forms, then ends the exchange through the helper, which cancels its local robot tool calls and stops their jobs first. A send stopped, or whose conversation was left, while its exchange was still starting sends nothing. The helper is disposed when the session ends.

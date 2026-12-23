@@ -2948,7 +2948,10 @@ describe("ConversationalAgentChat", () => {
       localRobots.find((robot) => robot.session === lastSessionHelper);
 
     /** A local robot tool call; `helperEnd` reports an end the SDK helper sent for it. */
-    const localToolCall = (toolCallId = "tool-local-1") => {
+    const localToolCall = (
+      toolCallId = "tool-local-1",
+      startOverrides: Record<string, unknown> = {},
+    ) => {
       let executingHandler: any;
       const toolCall: any = {
         toolCallId,
@@ -2960,8 +2963,10 @@ describe("ConversationalAgentChat", () => {
             releaseKey: "AAAA-1111",
             processName: "Save Note",
           },
+          ...startOverrides,
         },
         sendToolCallEnd: vi.fn(),
+        sendToolCallConfirm: vi.fn(),
         onToolCallEnd: vi.fn(),
         onExecutingToolCall: vi.fn((handler: any) => {
           executingHandler = handler;
@@ -2977,8 +2982,43 @@ describe("ConversationalAgentChat", () => {
         execute: (event: any = {}) => executingHandler?.(event),
         helperEnd: (endEvent: any) =>
           currentLocalRobot().options.onToolCallEnd(toolCall, endEvent),
+        serverEnd: (endEvent: any) =>
+          toolCall.onToolCallEnd.mock.calls.forEach(([handler]: any) =>
+            handler(endEvent),
+          ),
       };
     };
+
+    /** An open client-side tool form; returns its sendToolCallEnd. */
+    const openForm = (toolCallId = "tool-form") => {
+      let formExecuting: any;
+      const formEnd = vi.fn();
+      messageStartHandler?.(
+        createMockMessage({
+          onToolCallStart: vi.fn((handler: any) =>
+            handler({
+              toolCallId,
+              startEvent: {
+                toolName: "create_plan",
+                input: {},
+                isClientSideTool: true,
+                outputSchema: { type: "object", properties: {} },
+              },
+              sendToolCallEnd: formEnd,
+              onToolCallEnd: vi.fn(),
+              onExecutingToolCall: vi.fn((h: any) => (formExecuting = h)),
+            }),
+          ),
+        }),
+      );
+      formExecuting({});
+      return formEnd;
+    };
+
+    const newChat = () =>
+      mockChatService.on.mock.calls.find(
+        (call: any) => call[0] === "newChat",
+      )?.[1]?.();
 
     const toolCallCards = (toolCallId: string) =>
       mockChatService.sendResponse.mock.calls
@@ -2988,7 +3028,7 @@ describe("ConversationalAgentChat", () => {
             msg.id === toolCallId && msg.widget === "apollo-agents-tool-call",
         );
 
-    it("doesn't enable the helper for agents without local robot tools", async () => {
+    it("passes hasLocalRobotTools: undefined to the helper for agents without local robot tools", async () => {
       render(<ConversationalAgentChat {...defaultProps} />);
       await sendMessage();
       expect(mockEnableLocalRobot).toHaveBeenCalledWith(lastSessionHelper, {
@@ -3042,9 +3082,8 @@ describe("ConversationalAgentChat", () => {
         output: { saved: true },
         isError: false,
       });
-      // The widget doesn't end it or wrap the SDK's sendToolCallEnd.
+      // The helper ends it, not the widget.
       expect(toolCall.sendToolCallEnd).not.toHaveBeenCalled();
-      expect(vi.isMockFunction(toolCall.sendToolCallEnd)).toBe(true);
     });
 
     it("shows a local run's failure, server fallback or cancellation on its card", async () => {
@@ -3143,19 +3182,111 @@ describe("ConversationalAgentChat", () => {
       expect(robot.dispose).toHaveBeenCalledTimes(1);
     });
 
-    it("drops the old session's local robot cards when the session is disposed", async () => {
+    it("drops the old session's local robot cards before disposing the helper", async () => {
       await withLocalRobotTools();
       const { unmount } = render(<ConversationalAgentChat {...defaultProps} />);
       await sendMessage();
       const local = localToolCall("tool-stale");
       local.execute();
       const robot = currentLocalRobot();
+      // Like the SDK helper: dispose sends cancelled ends for its open calls.
+      robot.dispose.mockImplementation(() =>
+        robot.options.onToolCallEnd(local.toolCall, { cancelled: true }),
+      );
+      mockChatService.sendResponse.mockClear();
 
       unmount();
-      mockChatService.sendResponse.mockClear();
       robot.options.onToolCallEnd(local.toolCall, { output: { late: true } });
 
+      expect(robot.dispose).toHaveBeenCalledTimes(1);
       expect(toolCallCards("tool-stale")).toHaveLength(0);
+    });
+
+    it("doesn't add a cancelled card to a new chat", async () => {
+      await withLocalRobotTools();
+      render(<ConversationalAgentChat {...defaultProps} />);
+      await sendMessage();
+      const formEnd = openForm();
+      mockChatService.sendResponse.mockClear();
+
+      // Apollo's New Chat: clears the chat, then fires StopResponse.
+      newChat();
+      stopResponse();
+
+      expect(formEnd).not.toHaveBeenCalled();
+      expect(toolCallCards("tool-form")).toHaveLength(0);
+    });
+
+    it("on Stop, leaves forms of an exchange the agent already ended", async () => {
+      await withLocalRobotTools();
+      render(<ConversationalAgentChat {...defaultProps} />);
+      await sendMessage();
+      const firstExchange = lastExchange;
+      const formEnd = openForm();
+      firstExchange.onExchangeEnd.mock.calls.forEach(([handler]: any) =>
+        handler(),
+      );
+      await sendMessage();
+
+      stopResponse();
+
+      expect(formEnd).not.toHaveBeenCalled();
+      expect(currentLocalRobot().endExchange).toHaveBeenCalledWith(
+        lastExchange,
+      );
+    });
+
+    it("doesn't cancel forms or local robot calls on a flow's StopResponse", async () => {
+      const agent = await mockGetById();
+      mockGetById.mockResolvedValue({ ...agent, processType: "Flow" });
+      render(<ConversationalAgentChat {...defaultProps} />);
+      await sendMessage();
+      const formEnd = openForm();
+      localToolCall().execute();
+      const robot = currentLocalRobot();
+
+      stopResponse();
+
+      expect(formEnd).not.toHaveBeenCalled();
+      expect(robot.cancelAll).not.toHaveBeenCalled();
+      expect(robot.endExchange).not.toHaveBeenCalled();
+    });
+
+    it("completes a local robot card once when the agent ends the call first", async () => {
+      await withLocalRobotTools();
+      render(<ConversationalAgentChat {...defaultProps} />);
+      await sendMessage();
+      const local = localToolCall();
+      local.execute();
+
+      local.serverEnd({ output: { saved: true } });
+      const cards = toolCallCards("tool-local-1").length;
+      local.helperEnd({ cancelled: true });
+
+      expect(toolCallCards("tool-local-1")).toHaveLength(cards);
+      expect(toolCallCards("tool-local-1").at(-1).meta).toMatchObject({
+        output: { saved: true },
+      });
+    });
+
+    it("cancels the card of a local robot call the user declines, and ignores a later helper end", async () => {
+      await withLocalRobotTools();
+      render(<ConversationalAgentChat {...defaultProps} />);
+      await sendMessage();
+      const local = localToolCall("tool-local-1", {
+        requireConfirmation: true,
+      });
+
+      mockChatService.sendResponse.mock.calls
+        .find(([msg]: any) => msg.meta?.confirmationData)[0]
+        .meta.onCancel();
+      const cards = toolCallCards("tool-local-1").length;
+      local.helperEnd({ output: { late: true } });
+
+      expect(local.toolCall.sendToolCallConfirm).toHaveBeenCalledWith({
+        approved: false,
+      });
+      expect(toolCallCards("tool-local-1")).toHaveLength(cards);
     });
 
     it("ignores a tool call the SDK reports without a start event", async () => {
@@ -3184,6 +3315,80 @@ describe("ConversationalAgentChat", () => {
       expect(mockChatService.sendResponse).not.toHaveBeenCalled();
       warn.mockRestore();
     });
+    /** Makes the helpers' startExchange wait until `release()`, like a slow Assistant check. */
+    const withSlowExchangeStart = ({ failAfterwards = false } = {}) => {
+      const defaultImpl = mockEnableLocalRobot.getMockImplementation()!;
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      mockEnableLocalRobot.mockImplementation((session: any, options: any) => {
+        const robot = defaultImpl(session, options);
+        robot.startExchange = vi.fn(async () => {
+          await gate;
+          // Like the SDK on a session that ended meanwhile.
+          if (failAfterwards) throw new Error("Session has already ended.");
+          return session.startExchange();
+        });
+        return robot;
+      });
+      return {
+        release,
+        restore: () => mockEnableLocalRobot.mockImplementation(defaultImpl),
+      };
+    };
+
+    it("ends an exchange stopped while it was starting, before sending anything in it", async () => {
+      await withLocalRobotTools();
+      const slowStart = withSlowExchangeStart();
+      try {
+        render(<ConversationalAgentChat {...defaultProps} />);
+        const sending = sendMessage();
+        await waitFor(() =>
+          expect(currentLocalRobot()?.startExchange).toHaveBeenCalled(),
+        );
+
+        stopResponse();
+        slowStart.release();
+        await sending;
+
+        expect(currentLocalRobot().endExchange).toHaveBeenCalledWith(
+          lastExchange,
+        );
+        expect(lastExchange.startMessage).not.toHaveBeenCalled();
+      } finally {
+        slowStart.restore();
+      }
+    });
+
+    it.each([
+      ["the helper starts the exchange", false],
+      ["the helper's exchange start fails", true],
+    ])(
+      "drops a send whose session ended while its exchange was starting, when %s",
+      async (_case, failAfterwards) => {
+        await withLocalRobotTools();
+        const slowStart = withSlowExchangeStart({ failAfterwards });
+        try {
+          const { unmount } = render(
+            <ConversationalAgentChat {...defaultProps} />,
+          );
+          const sending = sendMessage();
+          await waitFor(() =>
+            expect(currentLocalRobot()?.startExchange).toHaveBeenCalled(),
+          );
+          lastExchange = null;
+          mockChatService.setError.mockClear();
+
+          unmount();
+          slowStart.release();
+          await sending;
+
+          expect(lastExchange?.startMessage ?? vi.fn()).not.toHaveBeenCalled();
+          expect(mockChatService.setError).not.toHaveBeenCalled();
+        } finally {
+          slowStart.restore();
+        }
+      },
+    );
   });
 
   describe("onSendMessage with attachments", () => {
