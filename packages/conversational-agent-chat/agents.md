@@ -36,6 +36,7 @@ ConversationalAgentChat
 3. **Chunk Streaming** - Text chunks are sent to the UI immediately with `stream: true`, final complete response with `stream: false, done: true`.
 4. **Tool Calls** - Displayed using `MessageWidget.ApolloAgentsToolCall` with input parameters, status, and results.
 5. **Exchanges Started Elsewhere** - Fetched and merged when they end.
+6. **Reverted Exchanges** - An exchange error with `details.exchangeReverted: true` removes the exchange and shows the message as a warning. The window that sent it gets the text and attachments back in the input, unless the user has typed since.
 
 ## Conversation Management
 
