@@ -1,6 +1,6 @@
 {
   "name": "@uipath/ui-widgets-document-viewer",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "A React component for the UiPath Document Understanding document viewer.",
   "main": "dist/index.js",
   "module": "dist/index.esm.js",
@@ -42,7 +42,7 @@
     "registry": "https://npm.pkg.github.com"
   },
   "peerDependencies": {
-    "@uipath/uipath-typescript": "^1.5.1",
+    "@uipath/uipath-typescript": "^1.8.10",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   },
