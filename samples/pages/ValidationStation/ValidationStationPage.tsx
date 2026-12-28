@@ -18,6 +18,7 @@ import CenteredText from "./CenteredText";
 import PageHeader from "../PageHeader";
 import TaskQueueRail from "./TaskQueueRail";
 import { useDocumentValidationTasks } from "./useDocumentValidationTasks";
+import { useTheme } from "../../theme";
 
 type PathSegment = SetFieldValueByPath["path"][number];
 
@@ -125,6 +126,7 @@ interface ValidationStationPageProps {
  * the write-back moved into the host.
  */
 function ValidationStationPage({ uipathSdk }: ValidationStationPageProps) {
+  const { theme } = useTheme();
   const {
     taskList,
     tasksLoading,
@@ -347,6 +349,7 @@ function ValidationStationPage({ uipathSdk }: ValidationStationPageProps) {
         </Box>
         <Box sx={{ flex: 1, minHeight: 0, overflow: "hidden" }}>
           <ValidationStation
+            theme={theme}
             sdk={uipathSdk}
             data={contentValidationData}
             options={VS_OPTIONS}

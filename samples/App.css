@@ -52,6 +52,37 @@
   font-weight: 300;
 }
 
+.theme-toggle {
+  position: absolute;
+  top: 16px;
+  right: 24px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  color: white;
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+  transition:
+    background 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.theme-toggle:hover {
+  background: rgba(255, 255, 255, 0.22);
+  border-color: rgba(255, 255, 255, 0.6);
+}
+
+.theme-toggle:focus-visible {
+  outline: 3px solid var(--pumpkin-400);
+  outline-offset: 2px;
+}
+
 .back-link {
   display: inline-block;
   position: relative;
@@ -137,7 +168,7 @@
 .home-list-item-title {
   font-size: 1.125rem;
   font-weight: 600;
-  color: var(--teal-800);
+  color: var(--heading-color);
 }
 
 .home-list-item-description {
@@ -275,7 +306,7 @@
 .content-header-title {
   font-size: 1.5rem;
   font-weight: 600;
-  color: var(--teal-800);
+  color: var(--heading-color);
   margin: 0;
   letter-spacing: -0.3px;
 }
@@ -319,7 +350,7 @@
 
 /* DataTable Container */
 .datatable-wrapper {
-  background: white;
+  background: var(--surface-color);
   border-radius: 10px;
   padding: 16px;
   box-shadow: var(--shadow-sm);
@@ -472,7 +503,7 @@
 .datatable-wrapper .ag-theme-alpine {
   --ag-header-background-color: #00897b;
   --ag-header-foreground-color: white;
-  --ag-odd-row-background-color: #ffffff;
+  --ag-odd-row-background-color: var(--surface-color);
   --ag-row-hover-color: #e0f2f1;
   --ag-selected-row-background-color: #b2dfdb;
   --ag-border-color: #e0f2f1;
@@ -697,7 +728,7 @@
 .datatable-wrapper .ag-paging-panel {
   border-top: 2px solid var(--teal-100);
   padding: 16px;
-  background: linear-gradient(90deg, #f5f7fa 0%, #e8f5f3 100%);
+  background: var(--surface-muted-gradient);
   border-radius: 0 0 8px 8px;
 }
 
@@ -744,7 +775,7 @@
   font-family: inherit !important;
   border: 2px solid var(--teal-400) !important;
   border-radius: 8px !important;
-  background-color: white !important;
+  background-color: var(--surface-color) !important;
   color: var(--text-primary) !important;
   width: 100% !important;
   box-sizing: border-box !important;
@@ -773,7 +804,7 @@
   font-family: inherit !important;
   border: 2px solid var(--teal-400) !important;
   border-radius: 8px !important;
-  background-color: white !important;
+  background-color: var(--surface-color) !important;
   color: var(--text-primary) !important;
   resize: vertical !important;
 }
@@ -801,7 +832,7 @@
   font-family: inherit !important;
   border: 2px solid var(--teal-400) !important;
   border-radius: 8px !important;
-  background-color: white !important;
+  background-color: var(--surface-color) !important;
   color: var(--text-primary) !important;
 }
 
@@ -822,7 +853,7 @@
   font-family: inherit !important;
   border: 2px solid var(--teal-400) !important;
   border-radius: 8px !important;
-  background-color: white !important;
+  background-color: var(--surface-color) !important;
   color: var(--text-primary) !important;
   width: 100% !important;
   box-sizing: border-box !important;
@@ -845,7 +876,7 @@
   font-family: inherit !important;
   border: 2px solid var(--teal-400) !important;
   border-radius: 8px !important;
-  background-color: white !important;
+  background-color: var(--surface-color) !important;
   color: var(--text-primary) !important;
   width: 100% !important;
   box-sizing: border-box !important;
@@ -929,7 +960,7 @@
   border: 2px solid var(--teal-400) !important;
   border-radius: 8px !important;
   box-shadow: var(--shadow-lg) !important;
-  background: white !important;
+  background: var(--surface-color) !important;
   padding: 4px !important;
 }
 
@@ -995,7 +1026,7 @@
 
 .datatable-wrapper .datatable-toolbar {
   padding: 16px;
-  background: linear-gradient(135deg, #f5f7fa 0%, #e8f5f3 100%);
+  background: var(--surface-muted-gradient);
   border-radius: 12px;
   box-shadow: var(--shadow-sm);
   border: 1px solid var(--teal-100);
@@ -1079,7 +1110,7 @@
 /* Group By Selector */
 .datatable-wrapper .datatable-group-by-container {
   padding: 8px 16px;
-  background: white;
+  background: var(--surface-color);
   border-radius: 8px;
   box-shadow: var(--shadow-sm);
   gap: 12px;
@@ -1181,7 +1212,11 @@
 
 .datatable-dialog-content {
   padding: 32px !important;
-  background: linear-gradient(180deg, #ffffff 0%, #f5f7fa 100%) !important;
+  background: linear-gradient(
+    180deg,
+    var(--surface-color) 0%,
+    var(--surface-muted) 100%
+  ) !important;
 }
 
 .datatable-diff-row {
@@ -1242,7 +1277,7 @@
 }
 
 .datatable-button-revert-field {
-  background: white !important;
+  background: var(--surface-color) !important;
   border: 2px solid var(--pumpkin-500) !important;
   color: var(--pumpkin-500) !important;
   padding: 6px 10px !important;
@@ -1260,7 +1295,7 @@
 .datatable-dialog-footer {
   padding: 24px 32px !important;
   border-top: 2px solid var(--teal-100) !important;
-  background: #f5f7fa !important;
+  background: var(--surface-muted) !important;
   border-radius: 0 0 14px 14px !important;
   gap: 16px !important;
 }
@@ -1313,7 +1348,7 @@
   background: linear-gradient(
     135deg,
     var(--teal-50) 0%,
-    #f5f7fa 100%
+    var(--surface-muted) 100%
   ) !important;
   border-radius: 12px !important;
   margin: 8px !important;
@@ -1443,7 +1478,7 @@
   background: linear-gradient(
     90deg,
     var(--teal-50) 0%,
-    #ffffff 100%
+    var(--surface-color) 100%
   ) !important;
   font-weight: 500 !important;
   border-left: 4px solid var(--teal-500) !important;
@@ -1528,7 +1563,7 @@
 .datatable-empty {
   color: var(--text-secondary) !important;
   font-weight: 400 !important;
-  background: #f5f7fa !important;
+  background: var(--surface-muted) !important;
   border-radius: 8px !important;
   border: 2px dashed var(--border-color) !important;
   padding: 48px 16px !important;

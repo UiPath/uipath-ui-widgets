@@ -5,6 +5,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
 import "./index.css";
+import ThemeProvider from "./ThemeProvider.tsx";
 
 const uipathSdk = new UiPath({
   baseUrl: import.meta.env.VITE_UIPATH_BASE_URL,
@@ -24,6 +25,8 @@ try {
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <App uipathSdk={uipathSdk} />
+    <ThemeProvider>
+      <App uipathSdk={uipathSdk} />
+    </ThemeProvider>
   </StrictMode>,
 );

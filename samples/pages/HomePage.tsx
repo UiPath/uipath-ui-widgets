@@ -1,10 +1,12 @@
 import LayoutPreview from "./LayoutPreview";
+import ThemeToggle from "./ThemeToggle";
 import { widgets } from "../widgets";
 
 function HomePage() {
   return (
     <>
       <div className="app-header">
+        <ThemeToggle />
         <h1>UiPath UI Widgets</h1>
         <p>Sample showcase for embeddable React widgets</p>
       </div>

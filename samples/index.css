@@ -42,6 +42,35 @@
   --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.1);
   --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.12);
   --shadow-xl: 0 12px 40px rgba(0, 0, 0, 0.15);
+
+  /* Theme-dependent surfaces and text */
+  --surface-muted: #f5f7fa;
+  --surface-muted-gradient: linear-gradient(135deg, #f5f7fa 0%, #e8f5f3 100%);
+  --heading-color: var(--teal-800);
+  --scrollbar-track: var(--teal-50);
+}
+
+body.dark {
+  /* The pale end of the teal ramp is only ever used as a tint behind text, so
+     in dark mode it becomes a dark tint instead. */
+  --teal-50: #16302d;
+  --teal-100: #1d403c;
+  --teal-200: #27544e;
+
+  --background-gradient: linear-gradient(135deg, #12181c 0%, #10201e 100%);
+  --surface-color: #1b2327;
+  --surface-hover: #22302f;
+  --surface-muted: #161d21;
+  --surface-muted-gradient: linear-gradient(135deg, #1b2327 0%, #182a28 100%);
+  --text-primary: #e6edf0;
+  --text-secondary: #a3b3ba;
+  --heading-color: #80cbc4;
+  --border-color: #34434a;
+  --scrollbar-track: #1b2327;
+  --shadow-sm: 0 2px 4px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.5);
+  --shadow-xl: 0 12px 40px rgba(0, 0, 0, 0.55);
 }
 
 html,
@@ -74,7 +103,7 @@ body {
 }
 
 ::-webkit-scrollbar-track {
-  background: var(--teal-50);
+  background: var(--scrollbar-track);
   border-radius: 5px;
 }
 

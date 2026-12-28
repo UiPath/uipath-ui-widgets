@@ -1,4 +1,5 @@
 import { getWidget } from "../widgets";
+import ThemeToggle from "./ThemeToggle";
 
 interface PageHeaderProps {
   widgetId: string;
@@ -9,6 +10,7 @@ function PageHeader({ widgetId }: PageHeaderProps) {
   if (!widget) return null;
   return (
     <div className="app-header">
+      <ThemeToggle />
       <a className="back-link" href="#/">
         ← All widgets
       </a>
