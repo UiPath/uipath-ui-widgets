@@ -1,7 +1,15 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ToolCallConfirmationValue } from "@uipath/uipath-typescript/conversational-agent";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import {
   ToolConfirmation,
@@ -110,5 +118,100 @@ describe("ToolConfirmation — active state", () => {
     );
     await user.click(screen.getByText("Cancel"));
     expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("ToolConfirmation — list of objects", () => {
+  const inputValue = {
+    documentType: "NB",
+    validateOnly: false,
+    items: [{ material: "chair", quantity: 4 }],
+  };
+  const requisition = {
+    toolName: "Create_requisition",
+    inputSchema: {
+      type: "object",
+      required: ["documentType", "items"],
+      properties: {
+        documentType: { type: "string" },
+        validateOnly: { type: "boolean" },
+        items: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              material: { type: "string" },
+              quantity: { type: "number" },
+            },
+          },
+        },
+      },
+    },
+    inputValue,
+  } as unknown as ToolCallConfirmationValue;
+
+  const renderCard = (data = requisition) => {
+    const onApprove = vi.fn();
+    const onCancel = vi.fn();
+    render(
+      <ToolConfirmation
+        confirmationData={data}
+        isCompleted={false}
+        labels={labels}
+        onApprove={onApprove}
+        onCancel={onCancel}
+      />,
+    );
+    return { onApprove, onCancel };
+  };
+
+  it("shows the card and approves the input unchanged", async () => {
+    const user = userEvent.setup();
+    const { onApprove } = renderCard();
+    await user.click(screen.getByText("Confirm"));
+    await waitFor(() =>
+      expect(onApprove).toHaveBeenCalledWith({ input: inputValue }),
+    );
+  });
+
+  it("doesn't approve while the edited list is invalid JSON", async () => {
+    const user = userEvent.setup();
+    const { onApprove } = renderCard();
+    fireEvent.change(screen.getByDisplayValue(/chair/), {
+      target: { value: "[{" },
+    });
+    await user.click(screen.getByText("Confirm"));
+    expect(screen.getByText("Invalid JSON syntax")).toBeInTheDocument();
+    expect(onApprove).not.toHaveBeenCalled();
+  });
+
+  describe("when the form can't render", () => {
+    // A null property makes the form throw while rendering.
+    const broken = {
+      ...requisition,
+      inputSchema: { type: "object", properties: { items: null } },
+    } as unknown as ToolCallConfirmationValue;
+
+    beforeEach(() => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it("shows the raw input and approves it unchanged", async () => {
+      const user = userEvent.setup();
+      const { onApprove } = renderCard(broken);
+      expect(screen.getByText(/"material": "chair"/)).toBeInTheDocument();
+      await user.click(screen.getByText("Confirm"));
+      expect(onApprove).toHaveBeenCalledWith({ input: inputValue });
+    });
+
+    it("can still be cancelled", async () => {
+      const user = userEvent.setup();
+      const { onCancel } = renderCard(broken);
+      await user.click(screen.getByText("Cancel"));
+      expect(onCancel).toHaveBeenCalledTimes(1);
+    });
   });
 });

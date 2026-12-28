@@ -41,6 +41,7 @@
   "agent_schema_show_less": "Show less",
   "agent_schema_remove_chip": "Remove {{chip}}",
   "agent_schema_error_json_object": "Value must be a JSON object",
+  "agent_schema_error_json_array": "Value must be a JSON array",
   "agent_schema_error_json_syntax": "Invalid JSON syntax",
   "agent_schema_boolean_true": "True",
   "agent_schema_boolean_false": "False",

@@ -5,12 +5,50 @@ import { useWidgetTranslation } from "../../../i18n/useWidgetTranslation";
 
 import type { AgentSchemaFieldProps } from "../AgentSchemaField";
 import { FieldShell } from "../FieldShell";
+import type { InputSchemaProperty } from "../types";
+import { JsonField } from "./JsonField";
 
 interface ArrayFieldProps extends AgentSchemaFieldProps {
   label: React.ReactNode;
 }
 
-export const ArrayField = ({
+/**
+ * Chips can only show and edit plain values. Lists of objects or lists, and
+ * values that aren't a list at all, need the JSON editor.
+ */
+const needsJsonEditor = (prop: InputSchemaProperty, value: unknown) => {
+  const { items } = prop;
+  if (items?.type === "object" || items?.type === "array" || items?.properties)
+    return true;
+  if (value === undefined || value === null) return false;
+  if (!Array.isArray(value)) return true;
+  return value.some((item) => typeof item === "object" && item !== null);
+};
+
+export const ArrayField = (props: ArrayFieldProps) => {
+  // Decided once: the value is cleared while the JSON being typed is invalid,
+  // and switching to chips then would discard the user's text.
+  const [useJsonEditor] = useState(() =>
+    needsJsonEditor(props.prop, props.value),
+  );
+
+  if (!useJsonEditor) return <ChipsField {...props} />;
+
+  return (
+    <JsonField
+      kind="array"
+      value={props.value}
+      onChange={props.onChange}
+      onValidationError={props.onValidationError}
+      error={props.error}
+      disabled={props.disabled}
+      label={props.label}
+      description={props.prop.description}
+    />
+  );
+};
+
+const ChipsField = ({
   prop,
   value,
   onChange,

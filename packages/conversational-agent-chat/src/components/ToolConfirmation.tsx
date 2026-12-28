@@ -7,6 +7,7 @@ import {
 } from "./AgentSchemaForm/AgentSchemaForm";
 import type { InputSchema } from "./AgentSchemaForm/types";
 import { normalizeValue } from "../utils/normalizeValue";
+import { RenderErrorBoundary } from "./RenderErrorBoundary";
 
 /** Strings for tool confirmation UI; pass from the chat root so parallel React roots stay in sync with locale. */
 export interface ToolConfirmationLabels {
@@ -35,6 +36,12 @@ export function ToolConfirmation({
 }: ToolConfirmationProps) {
   const formRef = useRef<AgentSchemaFormHandle>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [formFailed, setFormFailed] = useState(false);
+
+  const approve = (input: unknown) => {
+    setIsSubmitting(true);
+    onApprove({ input });
+  };
 
   if (isCompleted) {
     return (
@@ -59,22 +66,30 @@ export function ToolConfirmation({
       <span className="border-b border-border pb-3 text-sm font-semibold">
         {confirmationData.toolName}
       </span>
-      <AgentSchemaForm
-        inputSchema={confirmationData.inputSchema as InputSchema}
-        initialValues={
-          normalizeValue(confirmationData.inputValue ?? {}) as Record<
-            string,
-            unknown
-          >
+      <RenderErrorBoundary
+        onError={() => setFormFailed(true)}
+        fallback={
+          <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border p-3 text-xs">
+            {JSON.stringify(confirmationData.inputValue ?? {}, null, 2)}
+          </pre>
         }
-        disabled={isSubmitting}
-        formRef={formRef}
-        collapsibleOptional
-        onSubmit={async (data) => {
-          setIsSubmitting(true);
-          onApprove({ input: data });
-        }}
-      />
+      >
+        <AgentSchemaForm
+          inputSchema={confirmationData.inputSchema as InputSchema}
+          initialValues={
+            normalizeValue(confirmationData.inputValue ?? {}) as Record<
+              string,
+              unknown
+            >
+          }
+          disabled={isSubmitting}
+          formRef={formRef}
+          collapsibleOptional
+          onSubmit={async (data) => {
+            approve(data);
+          }}
+        />
+      </RenderErrorBoundary>
       <div className="mt-1 flex justify-end gap-2">
         <Button
           type="button"
@@ -90,7 +105,12 @@ export function ToolConfirmation({
         <Button
           type="button"
           disabled={isSubmitting}
-          onClick={() => formRef.current?.submit()}
+          onClick={() => {
+            // Without the form there is nothing to edit or validate, so the
+            // input goes back exactly as the agent sent it.
+            if (formFailed) approve(confirmationData.inputValue ?? {});
+            else formRef.current?.submit();
+          }}
         >
           {labels.confirm}
         </Button>
