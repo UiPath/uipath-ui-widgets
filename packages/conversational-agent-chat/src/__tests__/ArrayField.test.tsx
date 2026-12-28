@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
@@ -103,5 +103,136 @@ describe("ArrayField", () => {
     await user.keyboard("{Backspace}");
     expect(screen.queryByText("two")).not.toBeInTheDocument();
     expect(screen.getByText("one")).toBeInTheDocument();
+  });
+});
+
+describe("ArrayField — list of objects", () => {
+  const lines = {
+    type: "array",
+    items: {
+      type: "object",
+      properties: {
+        material: { type: "string" },
+        quantity: { type: "integer" },
+      },
+    },
+  } as unknown as InputSchemaProperty;
+
+  const renderField = (prop: InputSchemaProperty, initial?: unknown) => {
+    const onChange = vi.fn();
+    const onValidationError = vi.fn();
+    const Field = () => {
+      const [value, setValue] = useState(initial);
+      return (
+        <AgentSchemaField
+          prop={prop}
+          fieldKey="items"
+          value={value}
+          onChange={(v) => {
+            setValue(v);
+            onChange(v);
+          }}
+          onValidationError={onValidationError}
+        />
+      );
+    };
+    render(<Field />);
+    return { onChange, onValidationError };
+  };
+
+  it("shows each item's own fields", () => {
+    renderField(lines, [{ material: "chair" }, { material: "desk" }]);
+    expect(screen.getByText("items 1")).toBeInTheDocument();
+    expect(screen.getByText("items 2")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("chair")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("desk")).toBeInTheDocument();
+  });
+
+  it("edits one item without changing the others", () => {
+    const { onChange } = renderField(lines, [
+      { material: "chair", quantity: 4 },
+      { material: "desk", quantity: 1 },
+    ]);
+    fireEvent.change(screen.getByDisplayValue("chair"), {
+      target: { value: "stool" },
+    });
+    expect(onChange).toHaveBeenLastCalledWith([
+      { material: "stool", quantity: 4 },
+      { material: "desk", quantity: 1 },
+    ]);
+  });
+
+  it("adds and removes items", async () => {
+    const user = userEvent.setup();
+    const { onChange } = renderField(lines, [{ material: "chair" }]);
+    await user.click(screen.getByText("Add item"));
+    expect(onChange).toHaveBeenLastCalledWith([{ material: "chair" }, {}]);
+    await user.click(screen.getByLabelText("Remove items 1"));
+    expect(onChange).toHaveBeenLastCalledWith([{}]);
+    expect(screen.queryByDisplayValue("chair")).not.toBeInTheDocument();
+  });
+
+  it("shows objects when the schema doesn't describe the items", () => {
+    renderField(arrayProp, [{ a: 1 }]);
+    expect(screen.getByRole("textbox")).toHaveValue('{\n  "a": 1\n}');
+  });
+
+  it("shows nested lists and adds another list", async () => {
+    const user = userEvent.setup();
+    const { onChange } = renderField(arrayProp, [["alpha"], ["beta"]]);
+    expect(screen.getByText("alpha")).toBeInTheDocument();
+    expect(screen.getByText("beta")).toBeInTheDocument();
+    await user.click(screen.getByText("Add item"));
+    expect(onChange).toHaveBeenLastCalledWith([["alpha"], ["beta"], []]);
+  });
+
+  it.each([
+    ["objects", { a: 1 }, {}],
+    ["lists", ["alpha"], []],
+  ])(
+    "keeps adding %s after the last item is removed",
+    async (_, item, added) => {
+      const user = userEvent.setup();
+      const { onChange } = renderField(arrayProp, [item]);
+      await user.click(screen.getByLabelText("Remove items 1"));
+      expect(onChange).toHaveBeenLastCalledWith([]);
+      await user.click(screen.getByText("Add item"));
+      expect(onChange).toHaveBeenLastCalledWith([added]);
+    },
+  );
+
+  it("stays invalid until every item is valid or removed", async () => {
+    const user = userEvent.setup();
+    const { onValidationError } = renderField(arrayProp, [{ a: 1 }, { b: 2 }]);
+    const [first, second] = screen.getAllByRole("textbox");
+    fireEvent.change(first, { target: { value: "{" } });
+    fireEvent.change(second, { target: { value: '{"b":3}' } });
+    expect(first).toHaveValue("{");
+    expect(onValidationError).toHaveBeenLastCalledWith(true);
+
+    await user.click(screen.getByLabelText("Remove items 1"));
+    expect(onValidationError).toHaveBeenLastCalledWith(false);
+    expect(screen.getByRole("textbox")).toHaveValue('{"b":3}');
+  });
+
+  it("stays invalid until every JSON field of an item is valid", () => {
+    const { onValidationError } = renderField(
+      {
+        type: "array",
+        items: {
+          type: "object",
+          properties: { header: { type: "object" }, body: { type: "object" } },
+        },
+      },
+      [{ header: {}, body: {} }],
+    );
+    const [header, body] = screen.getAllByRole("textbox");
+    fireEvent.change(header, { target: { value: "{" } });
+    fireEvent.change(body, { target: { value: "{" } });
+    fireEvent.change(header, { target: { value: "{}" } });
+    expect(onValidationError).toHaveBeenLastCalledWith(true);
+
+    fireEvent.change(body, { target: { value: "{}" } });
+    expect(onValidationError).toHaveBeenLastCalledWith(false);
   });
 });

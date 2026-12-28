@@ -47,6 +47,7 @@
   "agent_schema_select_placeholder": "Select an option...",
   "agent_schema_number_placeholder": "Enter a number...",
   "agent_schema_text_placeholder": "Enter a value...",
+  "agent_schema_add_item": "Add item",
   "agent_schema_array_placeholder": "Type and press Enter to add",
   "feedback_title_required": "Provide additional feedback",
   "feedback_title_optional": "Provide additional feedback (optional)",

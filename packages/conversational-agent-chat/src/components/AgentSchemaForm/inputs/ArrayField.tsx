@@ -1,16 +1,129 @@
-import { Badge, Input, cn } from "@uipath/apollo-wind";
+import { Badge, Button, Input, cn } from "@uipath/apollo-wind";
 import { Close } from "@uipath/apollo-react/icons";
 import { type ChangeEvent, useState } from "react";
 import { useWidgetTranslation } from "../../../i18n/useWidgetTranslation";
 
 import type { AgentSchemaFieldProps } from "../AgentSchemaField";
+import { AgentSchemaField } from "../AgentSchemaField";
 import { FieldShell } from "../FieldShell";
+import type { InputSchemaProperty } from "../types";
+import { useInvalidFields } from "./useInvalidFields";
 
 interface ArrayFieldProps extends AgentSchemaFieldProps {
   label: React.ReactNode;
 }
 
-export const ArrayField = ({
+const isStructuredType = (type?: string) =>
+  type === "object" || type === "array";
+
+const isStructuredItem = (item: unknown) =>
+  typeof item === "object" && item !== null;
+
+// Without a usable item schema, go by the item itself.
+const getItemProp = (
+  items: InputSchemaProperty | undefined,
+  item: unknown,
+): InputSchemaProperty =>
+  items && isStructuredType(items.type)
+    ? items
+    : { type: Array.isArray(item) ? "array" : "object" };
+
+/** Chips for plain values, a field per item for objects and nested lists. */
+export const ArrayField = (props: ArrayFieldProps) => {
+  // Decided once, so removing the last item doesn't switch to chips.
+  const [hasStructuredItems] = useState(
+    () =>
+      isStructuredType(props.prop.items?.type) ||
+      (Array.isArray(props.value) && props.value.some(isStructuredItem)),
+  );
+
+  return hasStructuredItems ? (
+    <ItemsField {...props} />
+  ) : (
+    <ChipsField {...props} />
+  );
+};
+
+const ItemsField = ({
+  prop,
+  fieldKey,
+  value,
+  onChange,
+  onValidationError,
+  error = false,
+  disabled,
+  label,
+}: ArrayFieldProps) => {
+  const { t } = useWidgetTranslation();
+  const list = (value as unknown[] | undefined) ?? [];
+  // Stable keys, so removing an item doesn't shift the others' field state.
+  const [keys, setKeys] = useState(() => list.map((_, i) => i));
+  const [newItemType] = useState(() => getItemProp(prop.items, list[0]).type);
+  const setInvalid = useInvalidFields(onValidationError);
+
+  const addItem = () => {
+    setKeys([...keys, Math.max(-1, ...keys) + 1]);
+    onChange([...list, newItemType === "array" ? [] : {}]);
+  };
+
+  const removeItem = (index: number) => {
+    setInvalid(keys[index], false);
+    setKeys(keys.filter((_, i) => i !== index));
+    onChange(list.filter((_, i) => i !== index));
+  };
+
+  return (
+    <FieldShell label={label} error={error} helperText={prop.description}>
+      {list.map((item, i) => {
+        const title = `${prop.items?.title ?? prop.title ?? fieldKey} ${i + 1}`;
+        return (
+          <div key={keys[i]} className="flex items-start gap-1">
+            <div className="min-w-0 flex-1">
+              <AgentSchemaField
+                prop={{ ...getItemProp(prop.items, item), title }}
+                fieldKey={title}
+                value={item}
+                onChange={(next) => {
+                  // `undefined` means invalid JSON: keep the last valid item,
+                  // so the list never holds an empty one.
+                  if (next === undefined) return;
+                  onChange(list.map((old, idx) => (idx === i ? next : old)));
+                }}
+                onValidationError={(isInvalid) =>
+                  setInvalid(keys[i], isInvalid)
+                }
+                disabled={disabled}
+              />
+            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-6 w-6 text-muted-foreground"
+              aria-label={t("agent_schema_remove_chip", { chip: title })}
+              disabled={disabled}
+              onClick={() => removeItem(i)}
+            >
+              <Close size={10} aria-hidden="true" />
+            </Button>
+          </div>
+        );
+      })}
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className="self-start"
+        disabled={disabled}
+        onClick={addItem}
+      >
+        {t("agent_schema_add_item")}
+      </Button>
+    </FieldShell>
+  );
+};
+
+const ChipsField = ({
   prop,
   value,
   onChange,

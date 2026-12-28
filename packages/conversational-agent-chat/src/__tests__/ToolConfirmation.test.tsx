@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ToolCallConfirmationValue } from "@uipath/uipath-typescript/conversational-agent";
 import { beforeAll, describe, expect, it, vi } from "vitest";
@@ -110,5 +110,92 @@ describe("ToolConfirmation — active state", () => {
     );
     await user.click(screen.getByText("Cancel"));
     expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("ToolConfirmation — list of objects", () => {
+  it("shows the items and approves an edited one", async () => {
+    const user = userEvent.setup();
+    const onApprove = vi.fn();
+    render(
+      <ToolConfirmation
+        confirmationData={
+          {
+            toolName: "create_order",
+            inputSchema: {
+              type: "object",
+              required: ["items"],
+              properties: {
+                items: {
+                  type: "array",
+                  items: {
+                    type: "object",
+                    properties: {
+                      material: { type: "string" },
+                      quantity: { type: "integer" },
+                    },
+                  },
+                },
+              },
+            },
+            inputValue: { items: [{ material: "chair", quantity: 4 }] },
+          } as unknown as ToolCallConfirmationValue
+        }
+        isCompleted={false}
+        labels={labels}
+        onApprove={onApprove}
+        onCancel={vi.fn()}
+      />,
+    );
+    const material = screen.getByDisplayValue("chair");
+    await user.clear(material);
+    await user.type(material, "desk");
+    await user.click(screen.getByText("Confirm"));
+    await waitFor(() =>
+      expect(onApprove).toHaveBeenCalledWith({
+        input: { items: [{ material: "desk", quantity: 4 }] },
+      }),
+    );
+  });
+
+  it("never sends an empty item after invalid JSON is hidden and reopened", async () => {
+    const user = userEvent.setup();
+    const onApprove = vi.fn();
+    render(
+      <ToolConfirmation
+        confirmationData={
+          {
+            toolName: "create_order",
+            inputSchema: {
+              type: "object",
+              properties: { items: { type: "array" } },
+            },
+            inputValue: { items: [{ a: 1 }, { b: 2 }] },
+          } as unknown as ToolCallConfirmationValue
+        }
+        isCompleted={false}
+        labels={labels}
+        onApprove={onApprove}
+        onCancel={vi.fn()}
+      />,
+    );
+    await user.click(screen.getByText("Show more"));
+    fireEvent.change(screen.getAllByRole("textbox")[0], {
+      target: { value: "{" },
+    });
+    await user.click(screen.getByText("Confirm"));
+    expect(onApprove).not.toHaveBeenCalled();
+
+    await user.click(screen.getByText("Show less"));
+    await user.click(screen.getByText("Show more"));
+    const [first, second] = screen.getAllByRole("textbox");
+    expect(first).toHaveValue('{\n  "a": 1\n}');
+    fireEvent.change(second, { target: { value: '{"b":3}' } });
+    await user.click(screen.getByText("Confirm"));
+    await waitFor(() =>
+      expect(onApprove).toHaveBeenCalledWith({
+        input: { items: [{ a: 1 }, { b: 3 }] },
+      }),
+    );
   });
 });
