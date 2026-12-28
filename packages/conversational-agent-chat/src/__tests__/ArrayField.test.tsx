@@ -199,4 +199,25 @@ describe("ArrayField — list of objects", () => {
     expect(onValidationError).toHaveBeenLastCalledWith(false);
     expect(screen.getByRole("textbox")).toHaveValue('{"b":3}');
   });
+
+  it("stays invalid until every JSON field of an item is valid", () => {
+    const { onValidationError } = renderField(
+      {
+        type: "array",
+        items: {
+          type: "object",
+          properties: { header: { type: "object" }, body: { type: "object" } },
+        },
+      },
+      [{ header: {}, body: {} }],
+    );
+    const [header, body] = screen.getAllByRole("textbox");
+    fireEvent.change(header, { target: { value: "{" } });
+    fireEvent.change(body, { target: { value: "{" } });
+    fireEvent.change(header, { target: { value: "{}" } });
+    expect(onValidationError).toHaveBeenLastCalledWith(true);
+
+    fireEvent.change(body, { target: { value: "{}" } });
+    expect(onValidationError).toHaveBeenLastCalledWith(false);
+  });
 });

@@ -16,6 +16,7 @@ import type {
 import { AgentSchemaField } from "../AgentSchemaField";
 import { ChevronDown, ChevronRight } from "@uipath/apollo-react/icons";
 import { FieldShell } from "../FieldShell";
+import { useInvalidFields } from "./useInvalidFields";
 
 const getNestedErrorMap = (
   errorMap: Record<string, boolean> | undefined,
@@ -102,6 +103,7 @@ const NestedObjectField = ({
   label,
 }: NestedObjectFieldProps) => {
   const [expanded, setExpanded] = useState(true);
+  const setInvalid = useInvalidFields(onValidationError);
   const objectValue = (
     value === undefined || value === null ? {} : value
   ) as Record<string, unknown>;
@@ -146,7 +148,9 @@ const NestedObjectField = ({
                   onChange={(newVal) =>
                     onChange({ ...objectValue, [nestedKey]: newVal })
                   }
-                  onValidationError={onValidationError}
+                  onValidationError={(isInvalid) =>
+                    setInvalid(nestedKey, isInvalid)
+                  }
                   error={errorMap?.[nestedKey] ?? false}
                   errorMap={getNestedErrorMap(errorMap, nestedKey)}
                   disabled={disabled}

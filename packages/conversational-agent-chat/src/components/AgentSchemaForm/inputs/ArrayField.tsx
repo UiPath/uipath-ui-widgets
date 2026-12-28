@@ -1,12 +1,13 @@
 import { Badge, Button, Input, cn } from "@uipath/apollo-wind";
 import { Close } from "@uipath/apollo-react/icons";
-import { type ChangeEvent, useRef, useState } from "react";
+import { type ChangeEvent, useState } from "react";
 import { useWidgetTranslation } from "../../../i18n/useWidgetTranslation";
 
 import type { AgentSchemaFieldProps } from "../AgentSchemaField";
 import { AgentSchemaField } from "../AgentSchemaField";
 import { FieldShell } from "../FieldShell";
 import type { InputSchemaProperty } from "../types";
+import { useInvalidFields } from "./useInvalidFields";
 
 interface ArrayFieldProps extends AgentSchemaFieldProps {
   label: React.ReactNode;
@@ -55,13 +56,7 @@ const ItemsField = ({
   const list = (value as unknown[] | undefined) ?? [];
   // Stable keys, so removing an item doesn't shift the others' field state.
   const [keys, setKeys] = useState(() => list.map((_, i) => i));
-  const invalidKeys = useRef(new Set<number>());
-
-  const setInvalid = (key: number, isInvalid: boolean) => {
-    if (isInvalid) invalidKeys.current.add(key);
-    else invalidKeys.current.delete(key);
-    onValidationError?.(invalidKeys.current.size > 0);
-  };
+  const setInvalid = useInvalidFields(onValidationError);
 
   const addItem = () => {
     setKeys([...keys, Math.max(-1, ...keys) + 1]);
