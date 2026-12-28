@@ -16,9 +16,8 @@ interface ArrayFieldProps extends AgentSchemaFieldProps {
 const isStructuredType = (type?: string) =>
   type === "object" || type === "array";
 
-// An item is `undefined` while the JSON typed for it is invalid.
 const isStructuredItem = (item: unknown) =>
-  item === undefined || (typeof item === "object" && item !== null);
+  typeof item === "object" && item !== null;
 
 // Without a usable item schema, go by the item itself.
 const getItemProp = (
@@ -81,9 +80,12 @@ const ItemsField = ({
                 prop={{ ...getItemProp(prop.items, item), title }}
                 fieldKey={title}
                 value={item}
-                onChange={(next) =>
-                  onChange(list.map((old, idx) => (idx === i ? next : old)))
-                }
+                onChange={(next) => {
+                  // `undefined` means invalid JSON: keep the last valid item,
+                  // so the list never holds an empty one.
+                  if (next === undefined) return;
+                  onChange(list.map((old, idx) => (idx === i ? next : old)));
+                }}
                 onValidationError={(isInvalid) =>
                   setInvalid(keys[i], isInvalid)
                 }
