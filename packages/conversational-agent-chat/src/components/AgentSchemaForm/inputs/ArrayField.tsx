@@ -30,9 +30,12 @@ const getItemProp = (
 
 /** Chips for plain values, a field per item for objects and nested lists. */
 export const ArrayField = (props: ArrayFieldProps) => {
-  const hasStructuredItems =
-    isStructuredType(props.prop.items?.type) ||
-    (Array.isArray(props.value) && props.value.some(isStructuredItem));
+  // Decided once, so removing the last item doesn't switch to chips.
+  const [hasStructuredItems] = useState(
+    () =>
+      isStructuredType(props.prop.items?.type) ||
+      (Array.isArray(props.value) && props.value.some(isStructuredItem)),
+  );
 
   return hasStructuredItems ? (
     <ItemsField {...props} />
@@ -55,12 +58,12 @@ const ItemsField = ({
   const list = (value as unknown[] | undefined) ?? [];
   // Stable keys, so removing an item doesn't shift the others' field state.
   const [keys, setKeys] = useState(() => list.map((_, i) => i));
+  const [newItemType] = useState(() => getItemProp(prop.items, list[0]).type);
   const setInvalid = useInvalidFields(onValidationError);
 
   const addItem = () => {
     setKeys([...keys, Math.max(-1, ...keys) + 1]);
-    const { type } = getItemProp(prop.items, list[0]);
-    onChange([...list, type === "array" ? [] : {}]);
+    onChange([...list, newItemType === "array" ? [] : {}]);
   };
 
   const removeItem = (index: number) => {

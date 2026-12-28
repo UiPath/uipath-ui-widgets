@@ -186,6 +186,21 @@ describe("ArrayField — list of objects", () => {
     expect(onChange).toHaveBeenLastCalledWith([["alpha"], ["beta"], []]);
   });
 
+  it.each([
+    ["objects", { a: 1 }, {}],
+    ["lists", ["alpha"], []],
+  ])(
+    "keeps adding %s after the last item is removed",
+    async (_, item, added) => {
+      const user = userEvent.setup();
+      const { onChange } = renderField(arrayProp, [item]);
+      await user.click(screen.getByLabelText("Remove items 1"));
+      expect(onChange).toHaveBeenLastCalledWith([]);
+      await user.click(screen.getByText("Add item"));
+      expect(onChange).toHaveBeenLastCalledWith([added]);
+    },
+  );
+
   it("stays invalid until every item is valid or removed", async () => {
     const user = userEvent.setup();
     const { onValidationError } = renderField(arrayProp, [{ a: 1 }, { b: 2 }]);
