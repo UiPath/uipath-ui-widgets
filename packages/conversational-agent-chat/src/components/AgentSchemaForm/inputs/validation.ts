@@ -9,7 +9,8 @@ export const isFieldEmpty = (value: unknown): boolean => {
 };
 
 /**
- * Recursively collects dot-notation paths for empty required fields within an object.
+ * Recursively collects dot-notation paths for empty required fields within an
+ * object or a list of objects.
  */
 export const collectRequiredErrors = (
   value: unknown,
@@ -17,6 +18,15 @@ export const collectRequiredErrors = (
   prefix: string,
   errors: Record<string, boolean>,
 ): void => {
+  if (prop.type === "array") {
+    if (!Array.isArray(value) || !prop.items) return;
+    for (const [i, item] of value.entries()) {
+      const itemPath = `${prefix}.${i}`;
+      collectRequiredErrors(item, prop.items, itemPath, errors);
+      if (errors[itemPath]) errors[prefix] = true;
+    }
+    return;
+  }
   if (prop.type !== "object") return;
   const nestedProps = prop.properties as
     | Record<string, InputSchemaProperty>
@@ -37,6 +47,11 @@ export const collectRequiredErrors = (
       errors[prefix] = true;
     }
 
+    if (nestedProp?.type === "array") {
+      collectRequiredErrors(nestedValue, nestedProp, fullPath, errors);
+      if (errors[fullPath]) errors[prefix] = true;
+    }
+
     if (nestedProp?.type === "object") {
       const nestedHasProps =
         nestedProp.properties !== null &&
@@ -51,4 +66,18 @@ export const collectRequiredErrors = (
       }
     }
   }
+};
+
+/** Narrows a dot-notation error map to the errors under `nestedKey`. */
+export const getNestedErrorMap = (
+  errorMap: Record<string, boolean> | undefined,
+  nestedKey: string,
+): Record<string, boolean> | undefined => {
+  if (!errorMap) return undefined;
+  const prefix = `${nestedKey}.`;
+  const result: Record<string, boolean> = {};
+  for (const [k, v] of Object.entries(errorMap)) {
+    if (k.startsWith(prefix)) result[k.slice(prefix.length)] = v;
+  }
+  return Object.keys(result).length > 0 ? result : undefined;
 };

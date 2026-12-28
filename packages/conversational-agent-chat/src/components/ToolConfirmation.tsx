@@ -85,9 +85,7 @@ export function ToolConfirmation({
           disabled={isSubmitting}
           formRef={formRef}
           collapsibleOptional
-          onSubmit={async (data) => {
-            approve(data);
-          }}
+          onSubmit={approve}
         />
       </RenderErrorBoundary>
       <div className="mt-1 flex justify-end gap-2">

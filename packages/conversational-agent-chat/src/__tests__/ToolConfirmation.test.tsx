@@ -139,6 +139,7 @@ describe("ToolConfirmation — list of objects", () => {
           type: "array",
           items: {
             type: "object",
+            required: ["material"],
             properties: {
               material: { type: "string" },
               quantity: { type: "number" },
@@ -186,6 +187,18 @@ describe("ToolConfirmation — list of objects", () => {
         input: { ...inputValue, items: [{ material: "desk", quantity: 4 }] },
       }),
     );
+  });
+
+  it("doesn't approve an item with an empty required field", async () => {
+    const user = userEvent.setup();
+    const { onApprove } = renderCard();
+    await user.click(screen.getByText("Add item"));
+    await user.click(screen.getByText("Confirm"));
+    expect(onApprove).not.toHaveBeenCalled();
+
+    await user.click(screen.getByLabelText("Remove items 2"));
+    await user.click(screen.getByText("Confirm"));
+    expect(onApprove).toHaveBeenCalledWith({ input: inputValue });
   });
 
   describe("when the form can't render", () => {

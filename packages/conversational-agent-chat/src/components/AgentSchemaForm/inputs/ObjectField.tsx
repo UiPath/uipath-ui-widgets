@@ -16,19 +16,7 @@ import type {
 import { AgentSchemaField } from "../AgentSchemaField";
 import { ChevronDown, ChevronRight } from "@uipath/apollo-react/icons";
 import { FieldShell } from "../FieldShell";
-
-const getNestedErrorMap = (
-  errorMap: Record<string, boolean> | undefined,
-  nestedKey: string,
-): Record<string, boolean> | undefined => {
-  if (!errorMap) return undefined;
-  const prefix = `${nestedKey}.`;
-  const result: Record<string, boolean> = {};
-  for (const [k, v] of Object.entries(errorMap)) {
-    if (k.startsWith(prefix)) result[k.slice(prefix.length)] = v;
-  }
-  return Object.keys(result).length > 0 ? result : undefined;
-};
+import { getNestedErrorMap } from "./validation";
 
 interface ObjectFieldProps extends AgentSchemaFieldProps {
   label: React.ReactNode;

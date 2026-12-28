@@ -6,22 +6,34 @@ import { useWidgetTranslation } from "../../../i18n/useWidgetTranslation";
 import type { AgentSchemaFieldProps } from "../AgentSchemaField";
 import { AgentSchemaField } from "../AgentSchemaField";
 import { FieldShell } from "../FieldShell";
+import type { InputSchemaProperty } from "../types";
+import { getNestedErrorMap } from "./validation";
 
 interface ArrayFieldProps extends AgentSchemaFieldProps {
   label: React.ReactNode;
 }
 
-const isStructured = (item: unknown) =>
-  // An item is `undefined` while the JSON typed for it is invalid.
-  item === undefined || typeof item === "object";
+const isStructuredType = (type?: string) =>
+  type === "object" || type === "array";
+
+// An item is `undefined` while the JSON typed for it is invalid.
+const isStructuredItem = (item: unknown) =>
+  item === undefined || (typeof item === "object" && item !== null);
+
+// Without a usable item schema, go by the item itself.
+const getItemProp = (
+  items: InputSchemaProperty | undefined,
+  item: unknown,
+): InputSchemaProperty =>
+  items && isStructuredType(items.type)
+    ? items
+    : { type: Array.isArray(item) ? "array" : "object" };
 
 /** Chips for plain values, a field per item for objects and nested lists. */
 export const ArrayField = (props: ArrayFieldProps) => {
-  const { items } = props.prop;
   const hasStructuredItems =
-    items?.type === "object" ||
-    items?.type === "array" ||
-    (Array.isArray(props.value) && props.value.some(isStructured));
+    isStructuredType(props.prop.items?.type) ||
+    (Array.isArray(props.value) && props.value.some(isStructuredItem));
 
   return hasStructuredItems ? (
     <ItemsField {...props} />
@@ -37,6 +49,7 @@ const ItemsField = ({
   onChange,
   onValidationError,
   error = false,
+  errorMap,
   disabled,
   label,
 }: ArrayFieldProps) => {
@@ -66,16 +79,12 @@ const ItemsField = ({
   return (
     <FieldShell label={label} error={error} helperText={prop.description}>
       {list.map((item, i) => {
-        const title = `${prop.items?.title ?? fieldKey} ${i + 1}`;
+        const title = `${prop.items?.title ?? prop.title ?? fieldKey} ${i + 1}`;
         return (
           <div key={keys[i]} className="flex items-start gap-1">
             <div className="min-w-0 flex-1">
               <AgentSchemaField
-                prop={{
-                  type: Array.isArray(item) ? "array" : "object",
-                  ...prop.items,
-                  title,
-                }}
+                prop={{ ...getItemProp(prop.items, item), title }}
                 fieldKey={title}
                 value={item}
                 onChange={(next) =>
@@ -84,6 +93,8 @@ const ItemsField = ({
                 onValidationError={(isInvalid) =>
                   setInvalid(keys[i], isInvalid)
                 }
+                error={errorMap?.[i] ?? false}
+                errorMap={getNestedErrorMap(errorMap, String(i))}
                 disabled={disabled}
               />
             </div>

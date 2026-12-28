@@ -3,7 +3,7 @@ import { Component, type ReactNode } from "react";
 interface RenderErrorBoundaryProps {
   /** Shown instead of `children` once rendering them has thrown. */
   fallback: ReactNode;
-  onError?: (error: Error) => void;
+  onError: () => void;
   children: ReactNode;
 }
 
@@ -18,8 +18,8 @@ export class RenderErrorBoundary extends Component<
     return { hasError: true };
   }
 
-  componentDidCatch(error: Error) {
-    this.props.onError?.(error);
+  componentDidCatch() {
+    this.props.onError();
   }
 
   render() {
