@@ -36,36 +36,6 @@ describe("collectRequiredErrors", () => {
     expect(errors).toEqual({});
   });
 
-  it("flags empty required fields inside list items", () => {
-    const list = {
-      type: "array",
-      items: {
-        type: "object",
-        required: ["material"],
-        properties: { material: { type: "string" } },
-      },
-    } as unknown as InputSchemaProperty;
-    const value = [{ material: "chair" }, {}];
-
-    const topLevel: Record<string, boolean> = {};
-    collectRequiredErrors(value, list, "items", topLevel);
-    expect(topLevel).toEqual({
-      items: true,
-      "items.1": true,
-      "items.1.material": true,
-    });
-
-    const nested: Record<string, boolean> = {};
-    const order = { type: "object", properties: { items: list } };
-    collectRequiredErrors({ items: value }, order, "order", nested);
-    expect(nested).toEqual({
-      order: true,
-      "order.items": true,
-      "order.items.1": true,
-      "order.items.1.material": true,
-    });
-  });
-
   it("no-ops for an object with no properties", () => {
     const errors: Record<string, boolean> = {};
     collectRequiredErrors(

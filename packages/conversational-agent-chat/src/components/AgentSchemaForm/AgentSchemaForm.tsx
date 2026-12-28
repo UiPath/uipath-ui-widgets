@@ -115,7 +115,7 @@ export function AgentSchemaForm({
       if (isFieldEmpty(value)) {
         errors[key] = true;
       }
-      if (prop?.type === "object" || prop?.type === "array") {
+      if (prop?.type === "object") {
         collectRequiredErrors(value, prop as InputSchemaProperty, key, errors);
       }
     });

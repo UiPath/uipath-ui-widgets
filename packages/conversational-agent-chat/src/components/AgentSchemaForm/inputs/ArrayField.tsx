@@ -7,7 +7,6 @@ import type { AgentSchemaFieldProps } from "../AgentSchemaField";
 import { AgentSchemaField } from "../AgentSchemaField";
 import { FieldShell } from "../FieldShell";
 import type { InputSchemaProperty } from "../types";
-import { getNestedErrorMap } from "./validation";
 
 interface ArrayFieldProps extends AgentSchemaFieldProps {
   label: React.ReactNode;
@@ -49,7 +48,6 @@ const ItemsField = ({
   onChange,
   onValidationError,
   error = false,
-  errorMap,
   disabled,
   label,
 }: ArrayFieldProps) => {
@@ -93,8 +91,6 @@ const ItemsField = ({
                 onValidationError={(isInvalid) =>
                   setInvalid(keys[i], isInvalid)
                 }
-                error={errorMap?.[i] ?? false}
-                errorMap={getNestedErrorMap(errorMap, String(i))}
                 disabled={disabled}
               />
             </div>
