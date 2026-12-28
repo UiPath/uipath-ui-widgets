@@ -177,10 +177,13 @@ describe("ArrayField — list of objects", () => {
     expect(screen.getByRole("textbox")).toHaveValue('{\n  "a": 1\n}');
   });
 
-  it("shows nested lists", () => {
-    renderField(arrayProp, [["alpha"], ["beta"]]);
+  it("shows nested lists and adds another list", async () => {
+    const user = userEvent.setup();
+    const { onChange } = renderField(arrayProp, [["alpha"], ["beta"]]);
     expect(screen.getByText("alpha")).toBeInTheDocument();
     expect(screen.getByText("beta")).toBeInTheDocument();
+    await user.click(screen.getByText("Add item"));
+    expect(onChange).toHaveBeenLastCalledWith([["alpha"], ["beta"], []]);
   });
 
   it("stays invalid until every item is valid or removed", async () => {

@@ -65,7 +65,8 @@ const ItemsField = ({
 
   const addItem = () => {
     setKeys([...keys, Math.max(-1, ...keys) + 1]);
-    onChange([...list, prop.items?.type === "array" ? [] : {}]);
+    const { type } = getItemProp(prop.items, list[0]);
+    onChange([...list, type === "array" ? [] : {}]);
   };
 
   const removeItem = (index: number) => {
