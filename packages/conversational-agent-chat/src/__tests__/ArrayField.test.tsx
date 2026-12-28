@@ -106,23 +106,23 @@ describe("ArrayField", () => {
   });
 });
 
-describe("ArrayField — items chips can't show", () => {
-  const objectItems = {
+describe("ArrayField — list of objects", () => {
+  const lines = {
     type: "array",
-    description: "Order lines",
-    items: { type: "object", properties: { material: { type: "string" } } },
+    items: {
+      type: "object",
+      properties: {
+        material: { type: "string" },
+        quantity: { type: "integer" },
+      },
+    },
   } as unknown as InputSchemaProperty;
 
-  const renderField = (
-    prop: InputSchemaProperty,
-    initial: unknown,
-    spies: {
-      onChange?: (v: unknown) => void;
-      onValidationError?: (v: boolean) => void;
-    } = {},
-  ) => {
+  const renderField = (prop: InputSchemaProperty, initial?: unknown) => {
+    const onChange = vi.fn();
+    const onValidationError = vi.fn();
     const Field = () => {
-      const [value, setValue] = useState<unknown>(initial);
+      const [value, setValue] = useState(initial);
       return (
         <AgentSchemaField
           prop={prop}
@@ -130,63 +130,70 @@ describe("ArrayField — items chips can't show", () => {
           value={value}
           onChange={(v) => {
             setValue(v);
-            spies.onChange?.(v);
+            onChange(v);
           }}
-          onValidationError={spies.onValidationError}
+          onValidationError={onValidationError}
         />
       );
     };
     render(<Field />);
-    return screen.getByRole("textbox") as HTMLTextAreaElement;
+    return { onChange, onValidationError };
   };
 
-  it("shows a list of objects as editable JSON", () => {
-    const value = [{ material: "chair" }];
-    const editor = renderField(objectItems, value);
-    expect(JSON.parse(editor.value)).toEqual(value);
-    expect(screen.getByText("Order lines")).toBeInTheDocument();
+  it("shows each item's own fields", () => {
+    renderField(lines, [{ material: "chair" }, { material: "desk" }]);
+    expect(screen.getByText("items 1")).toBeInTheDocument();
+    expect(screen.getByText("items 2")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("chair")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("desk")).toBeInTheDocument();
   });
 
-  it("starts from an empty list when there is no value", () => {
-    expect(renderField(objectItems, undefined).value).toBe("[]");
-  });
-
-  it.each([
-    ["objects", [{ a: 1 }]],
-    ["lists", [["a"], ["b"]]],
-  ])("handles %s when the schema doesn't describe the items", (_, value) => {
-    const editor = renderField(arrayProp, value);
-    expect(JSON.parse(editor.value)).toEqual(value);
-  });
-
-  it("doesn't crash when the value isn't a list", () => {
-    const editor = renderField(arrayProp, { a: 1 });
-    expect(JSON.parse(editor.value)).toEqual({ a: 1 });
-  });
-
-  it("reports edits as parsed values", () => {
-    const onChange = vi.fn();
-    const editor = renderField(objectItems, [{ material: "chair" }], {
-      onChange,
+  it("edits one item without changing the others", () => {
+    const { onChange } = renderField(lines, [
+      { material: "chair", quantity: 4 },
+      { material: "desk", quantity: 1 },
+    ]);
+    fireEvent.change(screen.getByDisplayValue("chair"), {
+      target: { value: "stool" },
     });
-    fireEvent.change(editor, { target: { value: '[{"material":"desk"}]' } });
-    expect(onChange).toHaveBeenLastCalledWith([{ material: "desk" }]);
+    expect(onChange).toHaveBeenLastCalledWith([
+      { material: "stool", quantity: 4 },
+      { material: "desk", quantity: 1 },
+    ]);
   });
 
-  it("keeps the text and flags an error while the JSON is invalid", () => {
-    const onValidationError = vi.fn();
-    // No `items` in the schema: the editor must survive the value being cleared.
-    const editor = renderField(arrayProp, [{ a: 1 }], { onValidationError });
-    fireEvent.change(editor, { target: { value: "[{" } });
-    expect(screen.getByRole("textbox")).toHaveValue("[{");
-    expect(screen.getByText("Invalid JSON syntax")).toBeInTheDocument();
+  it("adds and removes items", async () => {
+    const user = userEvent.setup();
+    const { onChange } = renderField(lines, [{ material: "chair" }]);
+    await user.click(screen.getByText("Add item"));
+    expect(onChange).toHaveBeenLastCalledWith([{ material: "chair" }, {}]);
+    await user.click(screen.getByLabelText("Remove items 1"));
+    expect(onChange).toHaveBeenLastCalledWith([{}]);
+    expect(screen.queryByDisplayValue("chair")).not.toBeInTheDocument();
+  });
+
+  it("shows objects when the schema doesn't describe the items", () => {
+    renderField(arrayProp, [{ a: 1 }]);
+    expect(screen.getByRole("textbox")).toHaveValue('{\n  "a": 1\n}');
+  });
+
+  it("shows nested lists", () => {
+    renderField(arrayProp, [["alpha"], ["beta"]]);
+    expect(screen.getByText("alpha")).toBeInTheDocument();
+    expect(screen.getByText("beta")).toBeInTheDocument();
+  });
+
+  it("stays invalid until every item is valid or removed", async () => {
+    const user = userEvent.setup();
+    const { onValidationError } = renderField(arrayProp, [{ a: 1 }, { b: 2 }]);
+    const [first, second] = screen.getAllByRole("textbox");
+    fireEvent.change(first, { target: { value: "{" } });
+    fireEvent.change(second, { target: { value: '{"b":3}' } });
+    expect(first).toHaveValue("{");
     expect(onValidationError).toHaveBeenLastCalledWith(true);
 
-    fireEvent.change(editor, { target: { value: '{"a":1}' } });
-    expect(screen.getByText("Value must be a JSON array")).toBeInTheDocument();
-    expect(onValidationError).toHaveBeenLastCalledWith(true);
-
-    fireEvent.change(editor, { target: { value: "[]" } });
+    await user.click(screen.getByLabelText("Remove items 1"));
     expect(onValidationError).toHaveBeenLastCalledWith(false);
+    expect(screen.getByRole("textbox")).toHaveValue('{"b":3}');
   });
 });

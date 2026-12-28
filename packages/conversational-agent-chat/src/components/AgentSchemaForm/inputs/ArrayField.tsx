@@ -1,50 +1,117 @@
-import { Badge, Input, cn } from "@uipath/apollo-wind";
+import { Badge, Button, Input, cn } from "@uipath/apollo-wind";
 import { Close } from "@uipath/apollo-react/icons";
-import { type ChangeEvent, useState } from "react";
+import { type ChangeEvent, useRef, useState } from "react";
 import { useWidgetTranslation } from "../../../i18n/useWidgetTranslation";
 
 import type { AgentSchemaFieldProps } from "../AgentSchemaField";
+import { AgentSchemaField } from "../AgentSchemaField";
 import { FieldShell } from "../FieldShell";
-import type { InputSchemaProperty } from "../types";
-import { JsonField } from "./JsonField";
 
 interface ArrayFieldProps extends AgentSchemaFieldProps {
   label: React.ReactNode;
 }
 
-/**
- * Chips can only show and edit plain values. Lists of objects or lists, and
- * values that aren't a list at all, need the JSON editor.
- */
-const needsJsonEditor = (prop: InputSchemaProperty, value: unknown) => {
-  const { items } = prop;
-  if (items?.type === "object" || items?.type === "array" || items?.properties)
-    return true;
-  if (value === undefined || value === null) return false;
-  if (!Array.isArray(value)) return true;
-  return value.some((item) => typeof item === "object" && item !== null);
+const isStructured = (item: unknown) =>
+  // An item is `undefined` while the JSON typed for it is invalid.
+  item === undefined || typeof item === "object";
+
+/** Chips for plain values, a field per item for objects and nested lists. */
+export const ArrayField = (props: ArrayFieldProps) => {
+  const { items } = props.prop;
+  const hasStructuredItems =
+    items?.type === "object" ||
+    items?.type === "array" ||
+    (Array.isArray(props.value) && props.value.some(isStructured));
+
+  return hasStructuredItems ? (
+    <ItemsField {...props} />
+  ) : (
+    <ChipsField {...props} />
+  );
 };
 
-export const ArrayField = (props: ArrayFieldProps) => {
-  // Decided once: the value is cleared while the JSON being typed is invalid,
-  // and switching to chips then would discard the user's text.
-  const [useJsonEditor] = useState(() =>
-    needsJsonEditor(props.prop, props.value),
-  );
+const ItemsField = ({
+  prop,
+  fieldKey,
+  value,
+  onChange,
+  onValidationError,
+  error = false,
+  disabled,
+  label,
+}: ArrayFieldProps) => {
+  const { t } = useWidgetTranslation();
+  const list = (value as unknown[] | undefined) ?? [];
+  // Stable keys, so removing an item doesn't shift the others' field state.
+  const [keys, setKeys] = useState(() => list.map((_, i) => i));
+  const invalidKeys = useRef(new Set<number>());
 
-  if (!useJsonEditor) return <ChipsField {...props} />;
+  const setInvalid = (key: number, isInvalid: boolean) => {
+    if (isInvalid) invalidKeys.current.add(key);
+    else invalidKeys.current.delete(key);
+    onValidationError?.(invalidKeys.current.size > 0);
+  };
+
+  const addItem = () => {
+    setKeys([...keys, Math.max(-1, ...keys) + 1]);
+    onChange([...list, prop.items?.type === "array" ? [] : {}]);
+  };
+
+  const removeItem = (index: number) => {
+    setInvalid(keys[index], false);
+    setKeys(keys.filter((_, i) => i !== index));
+    onChange(list.filter((_, i) => i !== index));
+  };
 
   return (
-    <JsonField
-      kind="array"
-      value={props.value}
-      onChange={props.onChange}
-      onValidationError={props.onValidationError}
-      error={props.error}
-      disabled={props.disabled}
-      label={props.label}
-      description={props.prop.description}
-    />
+    <FieldShell label={label} error={error} helperText={prop.description}>
+      {list.map((item, i) => {
+        const title = `${prop.items?.title ?? fieldKey} ${i + 1}`;
+        return (
+          <div key={keys[i]} className="flex items-start gap-1">
+            <div className="min-w-0 flex-1">
+              <AgentSchemaField
+                prop={{
+                  type: Array.isArray(item) ? "array" : "object",
+                  ...prop.items,
+                  title,
+                }}
+                fieldKey={title}
+                value={item}
+                onChange={(next) =>
+                  onChange(list.map((old, idx) => (idx === i ? next : old)))
+                }
+                onValidationError={(isInvalid) =>
+                  setInvalid(keys[i], isInvalid)
+                }
+                disabled={disabled}
+              />
+            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-6 w-6 text-muted-foreground"
+              aria-label={t("agent_schema_remove_chip", { chip: title })}
+              disabled={disabled}
+              onClick={() => removeItem(i)}
+            >
+              <Close size={10} aria-hidden="true" />
+            </Button>
+          </div>
+        );
+      })}
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className="self-start"
+        disabled={disabled}
+        onClick={addItem}
+      >
+        {t("agent_schema_add_item")}
+      </Button>
+    </FieldShell>
   );
 };
 

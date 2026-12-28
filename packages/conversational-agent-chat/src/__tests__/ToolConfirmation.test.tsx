@@ -174,15 +174,18 @@ describe("ToolConfirmation — list of objects", () => {
     );
   });
 
-  it("doesn't approve while the edited list is invalid JSON", async () => {
+  it("approves an edited list item", async () => {
     const user = userEvent.setup();
     const { onApprove } = renderCard();
-    fireEvent.change(screen.getByDisplayValue(/chair/), {
-      target: { value: "[{" },
+    fireEvent.change(screen.getByDisplayValue("chair"), {
+      target: { value: "desk" },
     });
     await user.click(screen.getByText("Confirm"));
-    expect(screen.getByText("Invalid JSON syntax")).toBeInTheDocument();
-    expect(onApprove).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(onApprove).toHaveBeenCalledWith({
+        input: { ...inputValue, items: [{ material: "desk", quantity: 4 }] },
+      }),
+    );
   });
 
   describe("when the form can't render", () => {

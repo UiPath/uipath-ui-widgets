@@ -106,6 +106,56 @@ export const AllFieldTypes: Story = {
   },
 };
 
+export const ListOfObjects: Story = {
+  args: {
+    inputSchema: {
+      type: "object",
+      required: ["documentType", "items"],
+      properties: {
+        documentType: { type: "string", title: "Document Type" },
+        items: {
+          type: "array",
+          title: "Items",
+          items: {
+            type: "object",
+            title: "Item",
+            required: ["material"],
+            properties: {
+              material: { type: "string", title: "Material" },
+              quantity: { type: "integer", title: "Quantity" },
+              unitPrice: { type: "number", title: "Unit Price" },
+              deliveryDate: {
+                type: "string",
+                format: "date",
+                title: "Delivery Date",
+              },
+            },
+          },
+        },
+      },
+    },
+    initialValues: {
+      documentType: "NB",
+      items: [
+        {
+          material: "Office chair",
+          quantity: 4,
+          unitPrice: 700,
+          deliveryDate: "2027-01-20",
+        },
+        { material: "Desk", quantity: 1, unitPrice: 1200 },
+      ],
+    },
+  },
+  parameters: {
+    docs: {
+      description: {
+        story: "Each item in a list of objects gets its own fields.",
+      },
+    },
+  },
+};
+
 export const NestedObject: Story = {
   args: {
     inputSchema: {

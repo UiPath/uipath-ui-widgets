@@ -3,8 +3,11 @@ import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
+  Textarea,
+  cn,
 } from "@uipath/apollo-wind";
 import React, { useState } from "react";
+import { useWidgetTranslation } from "../../../i18n/useWidgetTranslation";
 
 import type {
   AgentSchemaFieldProps,
@@ -12,7 +15,7 @@ import type {
 } from "../AgentSchemaField";
 import { AgentSchemaField } from "../AgentSchemaField";
 import { ChevronDown, ChevronRight } from "@uipath/apollo-react/icons";
-import { JsonField } from "./JsonField";
+import { FieldShell } from "../FieldShell";
 
 const getNestedErrorMap = (
   errorMap: Record<string, boolean> | undefined,
@@ -65,8 +68,7 @@ export const ObjectField = ({
   }
 
   return (
-    <JsonField
-      kind="object"
+    <JsonObjectField
       value={value}
       onChange={onChange}
       onValidationError={onValidationError}
@@ -155,5 +157,80 @@ const NestedObjectField = ({
         </div>
       </CollapsibleContent>
     </Collapsible>
+  );
+};
+
+interface JsonObjectFieldProps {
+  value: unknown;
+  onChange: (value: unknown) => void;
+  onValidationError?: (hasError: boolean) => void;
+  error?: boolean;
+  disabled?: boolean;
+  label: React.ReactNode;
+  description?: string;
+}
+
+const JsonObjectField = ({
+  value,
+  onChange,
+  onValidationError,
+  error = false,
+  disabled,
+  label,
+  description,
+}: JsonObjectFieldProps) => {
+  const { t } = useWidgetTranslation();
+  const [objectText, setObjectText] = useState(() => {
+    if (value === undefined || value === null) return "{}";
+    return typeof value === "object"
+      ? JSON.stringify(value, null, 2)
+      : String(value);
+  });
+  const [jsonError, setJsonError] = useState<string | null>(null);
+
+  const handleObjectChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    const text = e.target.value;
+    setObjectText(text);
+    try {
+      const parsed = JSON.parse(text);
+      if (
+        typeof parsed !== "object" ||
+        Array.isArray(parsed) ||
+        parsed === null
+      ) {
+        setJsonError(t("agent_schema_error_json_object"));
+        onValidationError?.(true);
+        onChange(undefined);
+      } else {
+        setJsonError(null);
+        onValidationError?.(false);
+        onChange(parsed);
+      }
+    } catch {
+      setJsonError(t("agent_schema_error_json_syntax"));
+      onValidationError?.(true);
+      onChange(undefined);
+    }
+  };
+
+  const hasError = error || !!jsonError;
+
+  return (
+    <FieldShell
+      label={label}
+      error={hasError}
+      disabled={disabled}
+      helperText={jsonError ?? description}
+    >
+      <Textarea
+        value={objectText}
+        onChange={handleObjectChange}
+        disabled={disabled}
+        className={cn(
+          "min-h-14 resize-y bg-background",
+          hasError && "border-destructive focus-visible:ring-destructive",
+        )}
+      />
+    </FieldShell>
   );
 };
