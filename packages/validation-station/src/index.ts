@@ -68,6 +68,21 @@ export type {
   ProcessedDocumentType,
 } from "./processedDocument/types.js";
 
+// ─── Reasoning capture ────────────────────────────────────────────────────────
+export {
+  buildFieldReasoning,
+  buildReasoning,
+} from "./reasoning/fieldCorrections.js";
+export type {
+  FieldReasoning,
+  FieldReasoningMap,
+  Reasoning,
+  ReasoningCriticality,
+  ReasoningDecision,
+  ReasoningGuidance,
+  ReasoningReason,
+} from "./reasoning/types.js";
+
 // ─── Web component loading ────────────────────────────────────────────────────
 export {
   configureValidationStationWc,
