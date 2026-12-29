@@ -51,11 +51,6 @@ import type {
   ToolCallConfirmationValue,
 } from "@uipath/uipath-typescript/conversational-agent";
 import { Traces } from "@uipath/uipath-typescript/traces";
-import {
-  enableLocalRobot,
-  type LocalRobot,
-  type LocalRobotLogger,
-} from "@uipath/uipath-typescript/local-robot";
 import type { SpanGetResponse } from "@uipath/uipath-typescript/traces";
 import {
   useCallback,
@@ -126,14 +121,6 @@ const EXCHANGES_PAGE_SIZE = 15;
 // `sessionStarted`, so if it never arrives, surface an error instead of
 // leaving the send silently pending.
 const SESSION_START_TIMEOUT_MS = 30_000;
-// The SDK's local robot helper drops its info messages by default; the widget
-// logs them with a `[local-robot]` prefix.
-const LOCAL_ROBOT_LOGGER: LocalRobotLogger = {
-  info: (message, details) =>
-    console.info(`[local-robot] ${message}`, details ?? ""),
-  warn: (message, details) =>
-    console.warn(`[local-robot] ${message}`, details ?? ""),
-};
 // Bounds the fetch of an exchange started elsewhere: merges apply in order, so
 // a hung request would hold back every later one.
 const EXCHANGE_FETCH_TIMEOUT_MS = 30_000;
@@ -275,21 +262,14 @@ export const ConversationalAgentChat = ({
   const firstRunExperienceRef = useRef(firstRunExperience);
   const initialConversationConsumed = useRef(false);
   const resolvedAgent = useRef<AgentGetByIdResponse | null>(null);
-  // The SDK's local robot helper for each session: runs the agent's process
-  // tools on the user's robot (UiPath Assistant). It does nothing for agents
-  // without local robot tools.
-  const localRobots = useRef(new WeakMap<SessionStream, LocalRobot>());
-  // Completes the card of a local robot tool call when the helper reports
-  // the end it sent. Both maps here are keyed by the tool call's stream, not
-  // its id: the protocol only makes a tool call id unique within its message.
-  const localRobotCards = useRef(
-    new Map<
-      ToolCallStream,
-      {
-        exchange: ExchangeStream;
-        complete: (endEvent: ToolCallEndEvent) => void;
-      }
-    >(),
+  // Local robot tool calls whose card is still running, with their exchange.
+  // The SDK runs them on the user's robot (UiPath Assistant) and reports its
+  // ends to their onToolCallEnd handlers; a call removed here (its exchange or
+  // session is gone) no longer updates its card. Keyed by the tool call's
+  // stream, not its id: the protocol only makes a tool call id unique within
+  // its message.
+  const localRobotToolCalls = useRef(
+    new Map<ToolCallStream, ExchangeStream>(),
   );
   // Open client-side tool call forms this client still owes an endToolCall
   // for (the local robot helper tracks its own calls), with their exchange and
@@ -416,9 +396,6 @@ export const ConversationalAgentChat = ({
   // Messages from exchanges started elsewhere go above it, so our reply stays
   // last (Apollo groups a reply with the last assistant message).
   const ownTurnRequestId = useRef<string | null>(null);
-  // Counts Stop presses, so a send still starting its exchange can tell the
-  // user stopped it in the meantime.
-  const stopCount = useRef(0);
   // Settles once the active conversation's history is on screen (false if it
   // failed), so an ended exchange isn't merged into a transcript being replaced.
   const transcriptReady = useRef<Promise<boolean>>(Promise.resolve(true));
@@ -756,8 +733,8 @@ export const ConversationalAgentChat = ({
               : {};
             const { isClientSideTool, outputSchema } = startEvent;
             // A process tool the server sent to the user's robot, instead of a
-            // tool the user answers in a form. The SDK's local robot helper
-            // runs and ends it; this only renders its card.
+            // tool the user answers in a form. The SDK runs and ends it; this
+            // only renders its card.
             const isLocalRobotToolCall =
               !!isClientSideTool && !!startEvent.localExecution;
 
@@ -812,28 +789,28 @@ export const ConversationalAgentChat = ({
               toolCall.sendToolCallEnd(endEvent);
             };
 
+            if (isLocalRobotToolCall) {
+              localRobotToolCalls.current.set(toolCall, exchange);
+            }
+
             toolCall.onToolCallEnd((endEvent: ToolCallEndEvent) => {
               openClientToolCallsRef.current.delete(toolCall);
-              localRobotCards.current.delete(toolCall);
+              if (isLocalRobotToolCall) {
+                // Also the SDK's own ends: results, fallbacks to the server
+                // and cancellations.
+                if (!localRobotToolCalls.current.delete(toolCall)) return;
+                completeToolCallSpinner(
+                  endEvent.output ?? null,
+                  endEvent.isError ?? false,
+                  endEvent.cancelled,
+                );
+                return;
+              }
               completeToolCallSpinner(
                 endEvent.output,
                 endEvent.isError ?? false,
               );
             });
-
-            if (isLocalRobotToolCall) {
-              // The helper ends the call itself and reports that end through
-              // its onToolCallEnd option.
-              localRobotCards.current.set(toolCall, {
-                exchange,
-                complete: (endEvent) =>
-                  completeToolCallSpinner(
-                    endEvent.output ?? null,
-                    endEvent.isError ?? false,
-                    endEvent.cancelled,
-                  ),
-              });
-            }
 
             // Handle client-side tool execution
             toolCall.onExecutingToolCall(() => {
@@ -908,9 +885,9 @@ export const ConversationalAgentChat = ({
                   });
                 },
                 onCancel: () => {
-                  // A declined local robot call never runs, so the helper
-                  // never reports an end for it.
-                  localRobotCards.current.delete(toolCall);
+                  // A declined local robot call never runs, so the SDK never
+                  // ends it.
+                  localRobotToolCalls.current.delete(toolCall);
                   // For client-side tools, the server suppresses endToolCall
                   // so update spinner locally
                   if (isClientSideTool) {
@@ -935,9 +912,9 @@ export const ConversationalAgentChat = ({
             openClientToolCallsRef.current.delete(toolCall);
           }
         }
-        for (const [toolCall, card] of localRobotCards.current) {
-          if (card.exchange === exchange)
-            localRobotCards.current.delete(toolCall);
+        for (const [toolCall, toolCallExchange] of localRobotToolCalls.current) {
+          if (toolCallExchange === exchange)
+            localRobotToolCalls.current.delete(toolCall);
         }
         // A stopped exchange can end after the next send started; that turn
         // stays active and its request keeps its place.
@@ -1309,22 +1286,16 @@ export const ConversationalAgentChat = ({
     sessionNeedsRestart.current = false;
     const sessionHelper = agentService.current.conversations.startSession(
       conversationId,
-      { echo: false },
+      {
+        echo: false,
+        // Runs the agent's process tools on the user's robot (UiPath
+        // Assistant) when it's running; does nothing for other agents.
+        localRobot: resolvedAgent.current?.hasLocalRobotTools,
+      },
     );
     // Set before registering handlers, which check it.
     session.current = sessionHelper;
-    const localRobot = enableLocalRobot(sessionHelper, {
-      hasLocalRobotTools: resolvedAgent.current?.hasLocalRobotTools,
-      logger: LOCAL_ROBOT_LOGGER,
-      onToolCallEnd: (toolCall, endEvent) => {
-        const card = localRobotCards.current.get(toolCall);
-        localRobotCards.current.delete(toolCall);
-        card?.complete(endEvent);
-      },
-    });
-    const robots = localRobots.current;
-    robots.set(sessionHelper, localRobot);
-    const cards = localRobotCards.current;
+    const localRobotCalls = localRobotToolCalls.current;
     const openClientToolCalls = openClientToolCallsRef.current;
     // Refresh the sidebar label when the service generates or updates it.
     // Uses this session's conversation id so an old session can't relabel
@@ -1419,13 +1390,11 @@ export const ConversationalAgentChat = ({
     return () => {
       disposed = true;
       clearTimeout(startTimeout);
-      // Drop the old session's per-tool-call state first, so the helper's
-      // cancelled ends below don't update cards in the next conversation.
-      cards.clear();
+      // Drop the old session's per-tool-call state first, so the cancelled
+      // ends below don't update cards in the next conversation.
+      localRobotCalls.clear();
       openClientToolCalls.clear();
-      // Cancels its open tool calls and stops their local jobs.
-      localRobot.dispose();
-      robots.delete(sessionHelper);
+      // Also cancels its open local robot tool calls and stops their jobs.
       try {
         sessionHelper.sendSessionEnd();
       } catch {
@@ -1645,7 +1614,6 @@ export const ConversationalAgentChat = ({
         return;
       }
       ownTurnRequestId.current = data.id;
-      const stopCountAtSend = stopCount.current;
       try {
         // required for debug-mode hosts that need to gate agent execution on the first user message
         onUserMessageSentRef.current?.({ content: data.content });
@@ -1660,29 +1628,8 @@ export const ConversationalAgentChat = ({
           setSessionAttempt((n) => n + 1);
         }
         const sessionHelper = await sessionReady.current.promise;
-        // The session's local robot helper: it sends localRobotAvailable when
-        // Assistant runs, and runs this exchange's local robot tool calls.
-        // With `echo: false`, it only sees exchanges it starts. The session's
-        // cleanup drops it, so a missing one means the user left.
-        const sessionLeft = () => !localRobots.current.has(sessionHelper);
-        const localRobot = localRobots.current.get(sessionHelper);
-        // Stopped or left while waiting: start nothing.
-        if (!localRobot || stopCount.current !== stopCountAtSend) return;
-        let exchange: ExchangeStream;
-        try {
-          exchange = await localRobot.startExchange();
-        } catch (err) {
-          // Left during the helper's Assistant check, which ended the session.
-          if (sessionLeft()) return;
-          throw err;
-        }
-        if (sessionLeft()) return;
-        // Stopped during the Assistant check: Stop found no active exchange,
-        // so end this one before anything is sent in it.
-        if (stopCount.current !== stopCountAtSend) {
-          localRobot.endExchange(exchange);
-          return;
-        }
+        // Carries localRobotAvailable when the user's robot is running.
+        const exchange = sessionHelper.startExchange();
         chatService?.setWaiting(true);
         chatService?.setShowLoading(true);
         activeExchange.current = exchange;
@@ -2302,7 +2249,6 @@ export const ConversationalAgentChat = ({
     if (!chatService) return;
     stopTracePolling(true);
     ownTurnRequestId.current = null;
-    stopCount.current += 1;
     const exchange = activeExchange.current;
     if (exchange) {
       // Flows own their exchange; a client exchange end strands them. Switching
@@ -2313,13 +2259,9 @@ export const ConversationalAgentChat = ({
         for (const open of openClientToolCallsRef.current.values()) {
           if (open.exchange === exchange) open.cancel();
         }
-        // Cancels the exchange's open local robot tool calls (stopping their
-        // jobs), then ends the exchange.
-        const localRobot = session.current
-          ? localRobots.current.get(session.current)
-          : undefined;
-        if (localRobot) localRobot.endExchange(exchange);
-        else exchange.sendExchangeEnd();
+        // Also cancels the exchange's open local robot tool calls first,
+        // stopping their jobs.
+        exchange.sendExchangeEnd();
         chatService.setError(t("response_stopped_message"), "warn");
       }
       activeExchange.current = null;
